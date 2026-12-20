@@ -17,11 +17,11 @@
 - [x] `npx tsc --noEmit` and `npm test` pass (with explicit assertions blocking `fetch`/`XHR`/`WebSocket`)
 
 ## Milestone 2
-- [ ] `00_gen_sample_video.py` generates realistic 1080×2400 vertical social screen recording (`workspace/inbox/sample.mp4`)
-- [ ] `01_slice.py` extracts keyframes, transitions, and transient red touch coordinates -> `slices_manifest.json`
-- [ ] `02_recognize.py` runs concurrent VLM recognition -> `recognition.json`
-- [ ] `03_build_spec.py` synthesizes sanitized `cloth_spec.json`, `mock_seed.json`, `assets_index.json`
-- [ ] Offline mock `pytest` + `ruff` pass AND live `00 -> 03` run produces valid artifacts
+- [x] `00_gen_sample_video.py` generates realistic 1080×2400 vertical social screen recording (`workspace/inbox/sample.mp4`)
+- [x] `01_slice.py` extracts keyframes, transitions, and transient red touch coordinates -> `slices_manifest.json`
+- [x] `02_recognize.py` runs concurrent VLM recognition -> `recognition.json`
+- [x] `03_build_spec.py` synthesizes sanitized `cloth_spec.json`, `mock_seed.json`, `assets_index.json`
+- [x] Offline mock `pytest` + `ruff` pass AND live `00 -> 03` run produces valid artifacts
 
 ## Milestone 3
 - [ ] `redline_gate.py` statically blocks network libs, global network APIs, DB libs, and external URLs
