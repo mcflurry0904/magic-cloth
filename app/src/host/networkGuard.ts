@@ -38,6 +38,13 @@ export function installNetworkGuard(force = false): void {
     return;
   }
   const g = globalThis as Record<string, unknown>;
+  // Trigger React Native's lazy Headers/Request/Response polyfill before locking fetch,
+  // so Expo WinterCG runtime.native.js finds globalThis.Headers intact.
+  try {
+    void g.Headers;
+  } catch {
+    // Ignore if Headers getter is unavailable in non-RN environments.
+  }
   Object.defineProperty(g, 'fetch', {
     value: blockedFetch,
     writable: true,

@@ -1,53 +1,28 @@
 import React from 'react';
 import {
+  Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { CLOTH_THEME, ClothMessage, MessagesViewProps } from '../types';
+import { CLOTH_THEME, type ClothMessage, type MessagesViewProps } from '../types';
+
+const TOP_INSET = Platform.OS === 'android' ? Math.max(StatusBar.currentHeight ?? 0, 32) : 12;
 
 function formatUnread(count: number): string {
-  if (count > 99) {
-    return '99+';
-  }
-  return String(count);
-}
-
-function getInitials(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) {
-    return '?';
-  }
-  return trimmed.slice(0, 1).toUpperCase();
+  return count > 99 ? '99+' : String(count);
 }
 
 export function MessagesView(props: MessagesViewProps): React.JSX.Element {
   const { messages, onMarkRead } = props;
 
-  const totalUnread = messages.reduce(
-    (sum: number, item: ClothMessage) => sum + item.unread,
-    0
-  );
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.container}>
       <View style={styles.header}>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>消息</Text>
-          <Text style={styles.headerSubtitle}>
-            {totalUnread > 0
-              ? `${totalUnread} 条未读会话消息`
-              : '全部消息已读'}
-          </Text>
-        </View>
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>
-            {totalUnread > 0 ? formatUnread(totalUnread) : '0'}
-          </Text>
-        </View>
+        <Text style={styles.headerTitle}>消息</Text>
       </View>
 
       <ScrollView
@@ -58,9 +33,7 @@ export function MessagesView(props: MessagesViewProps): React.JSX.Element {
         {messages.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyTitle}>暂无消息</Text>
-            <Text style={styles.emptyHint}>
-              有新的互动或私信时，会出现在这里
-            </Text>
+            <Text style={styles.emptyHint}>有新的互动或私信时，会出现在这里</Text>
           </View>
         ) : (
           messages.map((item: ClothMessage) => {
@@ -72,30 +45,15 @@ export function MessagesView(props: MessagesViewProps): React.JSX.Element {
                 accessibilityLabel={`会话 ${item.sender}`}
                 onPress={() => onMarkRead(item.id)}
                 style={({ pressed }) => [
-                  styles.messageRow,
-                  pressed ? styles.messageRowPressed : null,
+                  styles.messageCard,
+                  pressed ? styles.messageCardPressed : null,
                 ]}
               >
-                <View
-                  style={[
-                    styles.avatar,
-                    { backgroundColor: item.avatarColor },
-                  ]}
-                >
-                  <Text style={styles.avatarText}>
-                    {getInitials(item.sender)}
-                  </Text>
-                </View>
+                <View style={[styles.avatar, { backgroundColor: item.avatarColor }]} />
 
                 <View style={styles.rowBody}>
                   <View style={styles.rowTopLine}>
-                    <Text
-                      style={[
-                        styles.senderName,
-                        hasUnread ? styles.senderNameUnread : null,
-                      ]}
-                      numberOfLines={1}
-                    >
+                    <Text style={styles.senderName} numberOfLines={1}>
                       {item.sender}
                     </Text>
                     <Text style={styles.timeLabel}>{item.timeLabel}</Text>
@@ -103,11 +61,9 @@ export function MessagesView(props: MessagesViewProps): React.JSX.Element {
 
                   <View style={styles.rowBottomLine}>
                     <Text
-                      style={[
-                        styles.preview,
-                        hasUnread ? styles.previewUnread : null,
-                      ]}
+                      style={styles.preview}
                       numberOfLines={1}
+                      ellipsizeMode="tail"
                     >
                       {item.preview}
                     </Text>
@@ -125,105 +81,57 @@ export function MessagesView(props: MessagesViewProps): React.JSX.Element {
           })
         )}
       </ScrollView>
-
-      <View style={styles.tabBar}>
-        <View style={styles.tabItem}>
-          <View style={styles.tabIconPlaceholder} />
-          <Text style={styles.tabLabel}>动态</Text>
-        </View>
-
-        <View style={styles.tabItem}>
-          <View style={styles.tabIconPlaceholderActive} />
-          <Text style={styles.tabLabelActive}>消息</Text>
-        </View>
-
-        <View style={styles.tabItem}>
-          <View style={styles.tabIconPlaceholder} />
-          <Text style={styles.tabLabel}>我的</Text>
-        </View>
-      </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  container: {
     flex: 1,
     backgroundColor: CLOTH_THEME.background,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 14,
-    backgroundColor: CLOTH_THEME.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: CLOTH_THEME.border,
-  },
-  headerTitleWrap: {
-    flexDirection: 'column',
-    flexShrink: 1,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: CLOTH_THEME.text_primary,
-    letterSpacing: 0.4,
-  },
-  headerSubtitle: {
-    marginTop: 4,
-    fontSize: 12,
-    color: CLOTH_THEME.text_secondary,
-  },
-  headerBadge: {
-    minWidth: 34,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: CLOTH_THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: TOP_INSET + 10,
+    paddingBottom: 12,
+    backgroundColor: CLOTH_THEME.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: CLOTH_THEME.border,
   },
-  headerBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: CLOTH_THEME.surface,
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: CLOTH_THEME.text_primary,
   },
   list: {
     flex: 1,
   },
   listContent: {
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 20,
+    gap: 10,
   },
-  messageRow: {
+  messageCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 14,
     paddingVertical: 14,
+    borderRadius: 14,
     backgroundColor: CLOTH_THEME.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: CLOTH_THEME.border,
   },
-  messageRowPressed: {
-    backgroundColor: CLOTH_THEME.background,
+  messageCardPressed: {
+    opacity: 0.78,
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: CLOTH_THEME.surface,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
   rowBody: {
     flex: 1,
-    marginLeft: 14,
+    marginLeft: 12,
     justifyContent: 'center',
   },
   rowTopLine: {
@@ -234,16 +142,13 @@ const styles = StyleSheet.create({
   senderName: {
     flexShrink: 1,
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     color: CLOTH_THEME.text_primary,
   },
-  senderNameUnread: {
-    fontWeight: '700',
-  },
   timeLabel: {
-    marginLeft: 10,
+    marginLeft: 8,
     fontSize: 11,
-    color: CLOTH_THEME.text_secondary,
+    color: '#9CA3AF',
   },
   rowBottomLine: {
     flexDirection: 'row',
@@ -254,16 +159,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: CLOTH_THEME.text_secondary,
-  },
-  previewUnread: {
-    color: CLOTH_THEME.secondary,
+    marginRight: 10,
   },
   unreadDot: {
-    marginLeft: 10,
-    minWidth: 20,
+    minWidth: 22,
+    height: 22,
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: 11,
     backgroundColor: CLOTH_THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -271,7 +173,7 @@ const styles = StyleSheet.create({
   unreadDotText: {
     fontSize: 11,
     fontWeight: '700',
-    color: CLOTH_THEME.surface,
+    color: '#FFFFFF',
   },
   emptyWrap: {
     alignItems: 'center',
@@ -289,43 +191,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: CLOTH_THEME.text_secondary,
     textAlign: 'center',
-  },
-  tabBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingVertical: 8,
-    backgroundColor: CLOTH_THEME.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: CLOTH_THEME.border,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 4,
-  },
-  tabIconPlaceholder: {
-    width: 22,
-    height: 22,
-    borderRadius: 8,
-    backgroundColor: CLOTH_THEME.border,
-  },
-  tabIconPlaceholderActive: {
-    width: 22,
-    height: 22,
-    borderRadius: 8,
-    backgroundColor: CLOTH_THEME.primary,
-  },
-  tabLabel: {
-    marginTop: 4,
-    fontSize: 11,
-    color: CLOTH_THEME.text_secondary,
-  },
-  tabLabelActive: {
-    marginTop: 4,
-    fontSize: 11,
-    fontWeight: '700',
-    color: CLOTH_THEME.primary,
   },
 });

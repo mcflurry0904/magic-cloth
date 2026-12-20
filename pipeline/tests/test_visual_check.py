@@ -110,3 +110,61 @@ async def test_visual_check_generates_json_and_markdown_with_mocks(tmp_path: Pat
     md = (reports_dir / "visual_check.md").read_text(encoding="utf-8")
     assert "90.0 / 100" in md
     assert "卡片阴影" in md
+
+
+async def test_visual_check_reads_bare_adb_screenshots_and_prompt_rules(tmp_path: Path) -> None:
+    s05 = _load_stage05()
+    assert "IGNORE OS SYSTEM CHROME CONTENT" in s05.VISUAL_DIFF_PROMPT
+    assert "ALLOW DESENSITIZED MOCK COPY REPLACEMENT" in s05.VISUAL_DIFF_PROMPT
+
+    run_dir = tmp_path / "run_adb"
+    kf_dir = run_dir / "keyframes"
+    shots_dir = run_dir / "screenshots"
+    kf_dir.mkdir(parents=True)
+    shots_dir.mkdir(parents=True)
+
+    kf_feed = kf_dir / "kf_01.png"
+    Image.new("RGB", (270, 600), "#F7F8FA").save(kf_feed)
+    Image.new("RGB", (270, 600), "#F7F8FA").save(shots_dir / "feed.png")
+
+    rec = RecognitionReport(
+        run_id="demo_social",
+        pages=[
+            PageRecognition(
+                keyframe_id="kf_01",
+                image_path=str(kf_feed),
+                page_id="feed_home",
+                page_type="feed",
+                title="发现",
+            ),
+        ],
+    )
+    (run_dir / "recognition.json").write_text(rec.model_dump_json(indent=2), encoding="utf-8")
+
+    def mock_vlm(request: httpx.Request) -> httpx.Response:
+        reply = {
+            "layout_score": 92,
+            "color_score": 94,
+            "overall_score": 93,
+            "matched_elements": ["顶部导航栏", "信息流卡片"],
+            "issues": [],
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(reply)}}]})
+
+    reports_dir = tmp_path / "reports"
+    async with VolcengineLLMClient(
+        api_key="mock-key",
+        usage_path=tmp_path / "usage.json",
+        transport=httpx.MockTransport(mock_vlm),
+    ) as client:
+        report = await s05.run_visual_check(
+            "demo_social",
+            run_dir=run_dir,
+            reports_dir=reports_dir,
+            client=client,
+        )
+
+    assert report.capture_source == "android_emulator_adb"
+    assert report.pages[0].rendered_image.endswith("feed.png")
+    md = (reports_dir / "visual_check.md").read_text(encoding="utf-8")
+    assert "`android_emulator_adb`" in md

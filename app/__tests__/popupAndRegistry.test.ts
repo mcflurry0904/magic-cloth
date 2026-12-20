@@ -40,11 +40,19 @@ describe('PopupOverlay & Cloth Registry', () => {
     expect(demo?.popups?.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('parses magiccloth://open/<id>?seed=<n> deep links', () => {
+  it('parses magiccloth://open/<id>?seed=<n>&route=<route> deep links', () => {
     expect(parseMagicClothUrl('magiccloth://open/_template?seed=77&page=detail&chrome=0')).toEqual({
       clothId: '_template',
       seed: 77,
+      route: 'detail',
       page: 'detail',
+      showChrome: false,
+    });
+    expect(parseMagicClothUrl('magiccloth://open/demo_social?seed=42&route=profile&chrome=0')).toEqual({
+      clothId: 'demo_social',
+      seed: 42,
+      route: 'profile',
+      page: 'profile',
       showChrome: false,
     });
     expect(parseMagicClothUrl('magiccloth://open/demo_social?seed=42')).toEqual({

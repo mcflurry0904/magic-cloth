@@ -93,7 +93,7 @@ class VolcengineLLMClient:
         usage_path: Path | None = None,
         budget_limit: int = MAX_API_BUDGET,
         transport: httpx.AsyncBaseTransport | None = None,
-        timeout: float = 120.0,
+        timeout: float = 240.0,
     ) -> None:
         self.api_key = api_key if api_key is not None else get_api_key()
         self.base_url = (base_url or get_base_url()).rstrip("/")
@@ -296,6 +296,7 @@ class VolcengineLLMClient:
         max_tokens: int = 4096,
         purpose: str = "structured",
         max_retries: int = 1,
+        max_height: int = 960,
     ) -> TModel:
         last_error: Exception | None = None
         current_prompt = prompt
@@ -309,6 +310,7 @@ class VolcengineLLMClient:
                     temperature=temperature,
                     max_tokens=max_tokens,
                     purpose=f"{purpose}#try{attempt + 1}",
+                    max_height=max_height,
                 )
             else:
                 raw = await self.chat_text(

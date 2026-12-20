@@ -43,7 +43,7 @@ export function HostShell(): React.JSX.Element {
     (
       clothId: string,
       nextSeed?: number,
-      options?: { page?: string; showChrome?: boolean; popup?: string }
+      options?: { route?: string; page?: string; showChrome?: boolean; popup?: string }
     ) => {
       const def = getCloth(clothId);
       if (!def) {
@@ -56,7 +56,7 @@ export function HostShell(): React.JSX.Element {
       setActiveClothId(def.id);
       setSeed(resolvedSeed);
       setSeedInput(String(resolvedSeed));
-      setInitialRoute(options?.page);
+      setInitialRoute(options?.route ?? options?.page);
       setForcedPopupId(options?.popup);
       setShowChrome(options?.showChrome ?? true);
       setStepCount(0);
@@ -72,6 +72,7 @@ export function HostShell(): React.JSX.Element {
       const parsed = parseMagicClothUrl(url);
       if (parsed && getCloth(parsed.clothId)) {
         openCloth(parsed.clothId, parsed.seed, {
+          route: parsed.route ?? parsed.page,
           page: parsed.page,
           showChrome: parsed.showChrome,
           popup: parsed.popup,

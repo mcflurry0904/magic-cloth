@@ -93,7 +93,7 @@ export interface ClothState {{
   refreshing: boolean;
   refreshCount: number;
   posts: ClothPost[];
-  comments: ClothComment[];
+  commentsByPostId: Record<string, ClothComment[]>;
   messages: ClothMessage[];
   profile: ClothProfile;
 }}
@@ -188,10 +188,18 @@ const SEED_PROFILE: ClothProfile = {json.dumps(profile_js, ensure_ascii=False, i
 export function createInitialClothState(seed: number): ClothState {{
   const rng = createSeededRng(seed);
   const shuffled = rng.shuffle(SEED_POSTS);
+  const commentsByPostId: Record<string, ClothComment[]> = {{}};
+  for (const item of shuffled) {{
+    commentsByPostId[item.id] = SEED_COMMENTS.map((c, idx) => ({{
+      ...c,
+      id: `${{item.id}}-${{c.id}}-${{idx}}`,
+    }}));
+  }}
   const posts: ClothPost[] = shuffled.map((item) => ({{
     ...item,
     likes: Math.max(1, item.likes + rng.nextInt(-12, 24)),
     liked: false,
+    commentsCount: (commentsByPostId[item.id] ?? []).length,
   }}));
   return {{
     activeTab: 'feed',
@@ -199,7 +207,7 @@ export function createInitialClothState(seed: number): ClothState {{
     refreshing: false,
     refreshCount: 0,
     posts,
-    comments: SEED_COMMENTS.map((c) => ({{ ...c }})),
+    commentsByPostId,
     messages: SEED_MESSAGES.map((m) => ({{ ...m }})),
     profile: {{ ...SEED_PROFILE }},
   }};
@@ -227,7 +235,7 @@ def render_cloth_index_ts(spec: ClothSpec) -> str:
         for p in spec.popups
     ]
     export_var = re.sub(r"[^a-zA-Z0-9_]", "_", spec.cloth_id) + "Cloth"
-    return f"""import React, {{ useCallback, useEffect, useMemo }} from 'react';
+    return f"""import React, {{ useCallback, useEffect, useMemo, useRef }} from 'react';
 import {{ Pressable, StyleSheet, Text, View }} from 'react-native';
 
 import type {{ MagicClothDefinition, MagicClothProps }} from '../../host/registry';
@@ -252,8 +260,18 @@ function GeneratedClothView({{
     [seed]
   );
   const state = useMemoryStore(store);
+  const mountedRef = useRef<boolean>(true);
+  const versionRef = useRef<number>(0);
 
   useEffect(() => {{
+    mountedRef.current = true;
+    return () => {{
+      mountedRef.current = false;
+    }};
+  }}, []);
+
+  useEffect(() => {{
+    versionRef.current += 1;
     const next = store.reset(seed);
     if (initialRoute === 'detail' && next.posts.length > 0) {{
       store.setState((prev) => ({{ ...prev, selectedPostId: prev.posts[0].id }}));
@@ -291,10 +309,14 @@ function GeneratedClothView({{
   }}, [store, onInteractionStep]);
 
   const handleRefresh = useCallback(() => {{
+    const reqVersion = versionRef.current;
     onInteractionStep?.();
     store.setState((prev) => ({{ ...prev, refreshing: true }}));
     const rng = createSeededRng(seed + store.getState().refreshCount + 1);
     void fakeDelay(420, rng, 0.2).then(() => {{
+      if (!mountedRef.current || versionRef.current !== reqVersion) {{
+        return;
+      }}
       store.setState((prev) => ({{
         ...prev,
         refreshing: false,
@@ -308,20 +330,32 @@ function GeneratedClothView({{
     (text: string) => {{
       const clean = text.trim();
       if (!clean) return;
+      const activePostId = store.getState().selectedPostId;
+      if (!activePostId) return;
       onInteractionStep?.();
-      store.setState((prev) => ({{
-        ...prev,
-        comments: [
+      store.setState((prev) => {{
+        const existing = prev.commentsByPostId[activePostId] ?? [];
+        const nextList = [
           {{
-            id: `c-${{prev.comments.length + 1}}`,
+            id: `c-${{activePostId}}-${{existing.length + 1}}`,
             author: prev.profile.nickname,
             content: clean,
             timeLabel: '刚刚',
             likes: 1,
           }},
-          ...prev.comments,
-        ],
-      }}));
+          ...existing,
+        ];
+        return {{
+          ...prev,
+          commentsByPostId: {{
+            ...prev.commentsByPostId,
+            [activePostId]: nextList,
+          }},
+          posts: prev.posts.map((p) =>
+            p.id === activePostId ? {{ ...p, commentsCount: nextList.length }} : p
+          ),
+        }};
+      }});
     }},
     [store, onInteractionStep]
   );
@@ -355,7 +389,7 @@ function GeneratedClothView({{
     return (
       <DetailView
         post={{selectedPost}}
-        comments={{state.comments}}
+        comments={{state.commentsByPostId[selectedPost.id] ?? []}}
         onBack={{handleBack}}
         onToggleLike={{handleToggleLike}}
         onAddComment={{handleAddComment}}
@@ -392,17 +426,27 @@ function GeneratedClothView({{
       <View style={{styles.tabBar}}>
         {{([
           ['feed', '首页'],
-          ['messages', totalUnread > 0 ? `消息 (${{totalUnread}})` : '消息'],
+          ['messages', '消息'],
           ['profile', '我的'],
         ] as Array<[ClothTabRoute, string]>).map(([tabKey, label]) => {{
           const active = state.activeTab === tabKey;
+          const showBadge = tabKey === 'messages' && totalUnread > 0;
           return (
             <Pressable
               key={{tabKey}}
               onPress={{() => handleSwitchTab(tabKey)}}
               style={{styles.tabItem}}
             >
-              <View style={{[styles.tabDot, active && styles.tabDotActive]}} />
+              <View style={{styles.tabIconWrap}}>
+                <View style={{[styles.tabDot, active && styles.tabDotActive]}} />
+                {{showBadge ? (
+                  <View style={{styles.tabBadge}}>
+                    <Text style={{styles.tabBadgeText}}>
+                      {{totalUnread > 99 ? '99+' : String(totalUnread)}}
+                    </Text>
+                  </View>
+                ) : null}}
+              </View>
               <Text style={{[styles.tabLabel, active && styles.tabLabelActive]}}>{{label}}</Text>
             </Pressable>
           );
@@ -433,15 +477,37 @@ const styles = StyleSheet.create({{
     alignItems: 'center',
     justifyContent: 'center',
   }},
+  tabIconWrap: {{
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  }},
   tabDot: {{
     width: 18,
     height: 10,
     borderRadius: 5,
     backgroundColor: '#D1D5DB',
-    marginBottom: 4,
   }},
   tabDotActive: {{
     backgroundColor: CLOTH_THEME.primary,
+  }},
+  tabBadge: {{
+    position: 'absolute',
+    top: -6,
+    right: -13,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: CLOTH_THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  }},
+  tabBadgeText: {{
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
   }},
   tabLabel: {{
     fontSize: 12,

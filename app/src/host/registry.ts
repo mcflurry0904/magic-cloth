@@ -43,13 +43,15 @@ export function clearClothRegistryForTests(): void {
 export interface ParsedDeepLink {
   clothId: string;
   seed?: number;
+  route?: string;
   page?: string;
   showChrome?: boolean;
   popup?: string;
 }
 
 /**
- * Parse Deep Link format: magiccloth://open/<id>?seed=<n>&page=<route>&chrome=<0|1>&popup=<id>
+ * Parse Deep Link format: magiccloth://open/<id>?seed=<n>&route=<route>&chrome=<0|1>&popup=<id>
+ * Also accepts legacy `page=<route>` alias for backward compatibility.
  */
 export function parseMagicClothUrl(rawUrl: string): ParsedDeepLink | null {
   if (!rawUrl || typeof rawUrl !== 'string') {
@@ -77,8 +79,14 @@ export function parseMagicClothUrl(rawUrl: string): ParsedDeepLink | null {
         if (Number.isFinite(parsed)) {
           result.seed = parsed;
         }
+      } else if (key === 'route' && val) {
+        result.route = val;
+        result.page = val;
       } else if (key === 'page' && val) {
         result.page = val;
+        if (!result.route) {
+          result.route = val;
+        }
       } else if (key === 'chrome') {
         result.showChrome = val !== '0' && val.toLowerCase() !== 'false';
       } else if (key === 'popup' && val) {

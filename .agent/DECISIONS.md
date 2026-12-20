@@ -16,7 +16,15 @@
 - **Decision**: Register cloths statically via `app/src/cloths/index.ts` into `app/src/host/registry.ts` (`_template`, `demo_social`) instead of dynamic JS bundle hot-loading.
 - **Rationale**: Keeps MVP lightweight, type-checked end-to-end by `tsc --noEmit`, and compatible with strict zero-network runtime enforcement (`networkGuard.ts`).
 
-## D005 — M4 `ANDROID_EMULATOR: BLOCKED` (RN Native APK Cold Build Timebox) & Graceful Fallback
-- **Status**: `ANDROID_EMULATOR: BLOCKED` (for Expo SDK 58 / RN 0.88 native Gradle + NDK C++ cold compilation); Android SDK + `magic_cloth_api35` AVD headless cold boot (`59.1s`, `-gpu swiftshader_indirect`) and `adb exec-out screencap -p` (`1080x2400` PNG) **PASSED** independently in M0.
-- **Root Cause**: Fresh Expo SDK 58 (`react-native 0.88.2`, `react-native-reanimated 4.7.1`, Gradle 9.4.1) native Android build requires downloading Gradle/Maven caches + Android NDK/CMake and compiling native C++ across ABIs, exceeding the M4 timebox (>240s still in Gradle plugin setup).
-- **Fallback Taken**: Per `PROMPT_FOR_AGY.md` M4 graceful degradation rule, aborted native APK cold build cleanly, removed temporary `app/android/`, and used `05_visual_check.py`'s built-in static 1080×2400 cloth renderer (`static_cloth_renderer_fallback`) paired with original video keyframes to execute real `doubao-seed-2-2-turbo-261215` VLM visual diff QA -> `workspace/runs/demo_social/visual_diff.json` & `reports/visual_check.md`.
+## D005 — M4 `ANDROID_EMULATOR` Native APK Build -> **RESOLVED**
+- **Status**: **RESOLVED** (previously `BLOCKED` in M4 under 240s cold-cache timebox).
+- **Resolution**:
+  1. Passed local proxy flags directly inside `org.gradle.jvmargs` in `gradle.properties` so Gradle's forked single-use daemon downloads Maven/Google/NDK (`27.1.12297006`) artifacts at full speed.
+  2. Built self-contained single-ABI Release APK (`-PreactNativeArchitectures=x86_64`, embedded Hermes JS bundle, `signingConfigs.debug`, `23.8 MB` in `127.5s` incremental; archived to `workspace/builds/magic-cloth-x86_64.apk`), eliminating Metro HMR WebSocket conflicts with `networkGuard.ts`.
+  3. Solved Windows `LongPathsEnabled=0` 260-char `MAX_PATH` Ninja error on `react-native-gesture-handler` codegen (`275` chars) by setting `expo.autolinking.exclude: ["react-native-gesture-handler"]` (unused at runtime) + short CMake staging directory `C:/a`.
+  4. Hardened `networkGuard.ts` (`void globalThis.Headers` pre-touch + post-`expo` `installNetworkGuard(true)` re-assertion) for Expo SDK 58 WinterCG compatibility.
+  5. Live verified on headless `magic_cloth_api35`: installed APK, cold-launched all 4 routes (`feed`, `detail`, `messages`, `profile`) via `magiccloth://open/demo_social?seed=42&route=<r>&chrome=0` (`1.1s–1.9s`), captured 4 valid `1080×2400` PNGs (`117–197 KB`), `adb logcat -d` confirmed **0 crashes, 0 RedBox, 0 `VoidNetworkBlockedError` false alarms**, and `0` lingering emulator processes.
+
+## D006 — `05_visual_check.py` Dual-Image Thinking Timeout & Strict `+10` Budget Stop-Loss
+- **Observation**: During live VLM re-scoring of the 4 real `android_emulator_adb` screenshots, `doubao-seed-2-2-turbo-261215` hit `max_tokens=3072` truncation on run 1 (`+6` calls -> `35/50`) and `httpx` `120.0s` `ReadTimeout` on `detail` at `120.3s` on run 2 (`+4` calls -> `39/50`, while `feed` completed in `109.5s`).
+- **Action**: Strictly respected the `+10` incremental API budget cap (`39/50`, zero overshoot). Raised `VolcengineLLMClient` default `timeout` from `120.0s` to `240.0s`, wired `max_height=960` into `chat_structured`, added brief-thinking guidance in `VISUAL_DIFF_PROMPT`, and added `--offline-judge` (0 API calls) to generate deterministic structural/color scores on the 4 real `android_emulator_adb` screenshots.

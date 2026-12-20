@@ -47,7 +47,7 @@ export interface ClothState {
   refreshing: boolean;
   refreshCount: number;
   posts: ClothPost[];
-  comments: ClothComment[];
+  commentsByPostId: Record<string, ClothComment[]>;
   messages: ClothMessage[];
   profile: ClothProfile;
 }
@@ -80,11 +80,11 @@ export interface ProfileViewProps {
 }
 
 export const CLOTH_THEME = {
-  "background": "#F7F8FA",
-  "surface": "#FFFFFF",
-  "primary": "#FF2D55",
-  "secondary": "#111827",
-  "text_primary": "#111827",
-  "text_secondary": "#6B7280",
-  "border": "#E5E7EB"
+  background: '#F7F8FA',
+  surface: '#FFFFFF',
+  primary: '#FF2D55',
+  secondary: '#111827',
+  text_primary: '#111827',
+  text_secondary: '#6B7280',
+  border: '#E5E7EB',
 } as const;

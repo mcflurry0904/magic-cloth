@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import type { MagicClothDefinition, MagicClothProps } from '../../host/registry';
 import { fakeDelay } from '../../void-kit/fakeDelay';
@@ -19,8 +19,18 @@ function TemplateClothView({
     [seed]
   );
   const state = useMemoryStore(store);
+  const mountedRef = useRef<boolean>(true);
+  const versionRef = useRef<number>(0);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    versionRef.current += 1;
     const next = store.reset(seed);
     if (initialRoute === 'detail' && next.posts.length > 0) {
       store.setState((prev) => ({ ...prev, selectedPostId: prev.posts[0].id }));
@@ -56,10 +66,14 @@ function TemplateClothView({
   }, [store, onInteractionStep]);
 
   const handleRefresh = useCallback(() => {
+    const reqVersion = versionRef.current;
     onInteractionStep?.();
     store.setState((prev) => ({ ...prev, refreshing: true }));
     const rng = createSeededRng(seed + store.getState().refreshCount + 1);
     void fakeDelay(450, rng, 0.2).then(() => {
+      if (!mountedRef.current || versionRef.current !== reqVersion) {
+        return;
+      }
       store.setState((prev) => ({
         ...prev,
         refreshing: false,

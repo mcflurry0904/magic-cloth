@@ -42,9 +42,14 @@ export const SafeAreaView = makeHost('SafeAreaView');
 export const TextInput = makeHost('TextInput');
 export const ActivityIndicator = makeHost('ActivityIndicator');
 export const RefreshControl = makeHost('RefreshControl');
+export const KeyboardAvoidingView = makeHost('KeyboardAvoidingView');
+export const StatusBar = Object.assign(makeHost('RNStatusBar'), {
+  currentHeight: 28,
+});
 
 export const StyleSheet = {
   create: <T extends Record<string, unknown>>(styles: T): T => styles,
+  hairlineWidth: 1,
   absoluteFillObject: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
 };
 

@@ -1,7 +1,9 @@
-import './src/host/networkGuard';
+import { installNetworkGuard } from './src/host/networkGuard';
 import React from 'react';
 
 import { HostShell } from './src/host/HostShell';
+
+installNetworkGuard(true);
 
 export default function App(): React.JSX.Element {
   return <HostShell />;
