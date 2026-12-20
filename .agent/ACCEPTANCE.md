@@ -34,6 +34,6 @@
 - [x] Android emulator live capture attempted (or documented 3-strike fallback in `.agent/DECISIONS.md`), 0 lingering processes
 
 ## Milestone 5
-- [ ] `scripts/verify_mvp.ps1` runs offline with 0 API calls and exits 0
-- [ ] `AGENT.md` untouched; `README.md`, `.agent/PROGRESS.md`, `reports/mvp_summary.md` updated
-- [ ] Clean `git status`, no secrets or large artifacts tracked, total real API calls <= 50
+- [x] `scripts/verify_mvp.ps1` runs offline with 0 API calls and exits 0
+- [x] `AGENT.md` untouched; `README.md`, `.agent/PROGRESS.md`, `reports/mvp_summary.md` updated
+- [x] Clean `git status`, no secrets or large artifacts tracked, total real API calls <= 50
