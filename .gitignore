@@ -1,0 +1,39 @@
+# Workspace & ephemeral run artifacts
+workspace/
+*.mp4
+*.mov
+*.avi
+
+# Secrets & env files
+.env
+.env.*
+
+# Python virtualenvs & caches
+.venv/
+pipeline/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# React Native / Expo / Node
+app/node_modules/
+app/.expo/
+app/dist/
+app/web-build/
+app/android/
+app/ios/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Android build artifacts & keystores
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS clutter
+.DS_Store
+Thumbs.db

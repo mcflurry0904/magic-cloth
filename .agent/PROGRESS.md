@@ -1,0 +1,19 @@
+# Magic Cloth MVP — Progress Log
+
+## Host Environment & Android Toolchain Probe (M0.5)
+- **OS / CPU**: Windows 11 Pro x64 (Build 26300), Intel Core Ultra 7 155H, WHPX active (`HypervisorPresent=1`).
+- **Python / Node / FFmpeg**: Python 3.14.7 (`uv 0.12.13`), Node v24.15.0 (`npm 11.12.1`), FFmpeg 9.1.
+- **Java**: `C:\Android\Jdk17\bin\java.exe` — OpenJDK Temurin `17.0.21.1+2` (`User JAVA_HOME=C:\Android\Jdk17`).
+- **Android SDK**: `C:\Android\Sdk` (`ANDROID_HOME`, `ANDROID_SDK_ROOT`), ADB `1.0.41` (`37.0.3-16887417`), Emulator + `platforms;android-35`, `build-tools;35.0.0`, `system-images;android-35;google_apis;x86_64`.
+- **AVD**: `magic_cloth_api35` (`pixel_7`, `1080x2400`, `420dpi`, `2G` RAM, `hw.keyboard=yes`).
+- **Headless Cold Boot Smoke Test**: PASSED in `59.1s` (`-gpu swiftshader_indirect`), valid PNG screencap (`1080x2400`, `15580` bytes, cleaned up), `0` lingering `qemu-system`/`emulator` processes.
+
+## Milestone Tracker
+| Milestone | Status | Commit | Notes |
+| --- | --- | --- | --- |
+| M0: Baseline, `.agent/`, `.venv`, Volcengine Probe | DONE | pending-hash | `ruff` + 4 mock tests pass; Volcengine text+vision live probe OK (`3/50` calls) |
+| M1: Expo RN Host + `void-kit` + `_template` | IN_PROGRESS | - | Scaffolding `app/` |
+| M2: Synthetic Video + `01..03` Pipeline | PENDING | - | - |
+| M3: Redline Gate + `04_weave_agents` + `demo_social` | PENDING | - | - |
+| M4: `05_visual_check` + Android Emulator QA | PENDING | - | - |
+| M5: `verify_mvp.ps1` + Docs + Final Summary | PENDING | - | - |
