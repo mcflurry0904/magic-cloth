@@ -14,6 +14,6 @@
 | M0: Baseline, `.agent/`, `.venv`, Volcengine Probe | DONE | `542a01a` | `ruff` + 4 mock tests pass; Volcengine text+vision live probe OK (`3/50` calls) |
 | M1: Expo RN Host + `void-kit` + `_template` | DONE | `21763ae` | `tsc --noEmit` clean; Jest 3 suites / 9 tests passed |
 | M2: Synthetic Video + `01..03` Pipeline | DONE | `cac9ab5` | Live `00->03` OK (6 keyframes, 6 touches, 4-page `cloth_spec.json`); `ruff` + 7 pytest passed (`11/50` calls) |
-| M3: Redline Gate + `04_weave_agents` + `demo_social` | DONE | pending-hash | Auto-wove `app/src/cloths/demo_social/` (4 screens + index); `redline_gate` 0 violations, `tsc` clean, 10 pytest + 9 Jest passed (`23/50` calls) |
-| M4: `05_visual_check` + Android Emulator QA | IN_PROGRESS | - | Implementing `05_visual_check.py` and emulator/render capture |
-| M5: `verify_mvp.ps1` + Docs + Final Summary | PENDING | - | - |
+| M3: Redline Gate + `04_weave_agents` + `demo_social` | DONE | `cbf21da` | Auto-wove `app/src/cloths/demo_social/` (4 screens + index); `redline_gate` 0 violations, `tsc` clean, 10 pytest + 9 Jest passed (`23/50` calls) |
+| M4: `05_visual_check` + Android Emulator QA | DONE | pending-hash | Real VLM visual check avg `71.25/100` across 4 pages (`static_cloth_renderer_fallback`, RN APK cold-build timeboxed in D005); 11 pytest passed (`29/50` calls) |
+| M5: `verify_mvp.ps1` + Docs + Final Summary | IN_PROGRESS | - | Writing `scripts/verify_mvp.ps1`, `README.md`, and `reports/mvp_summary.md` |
