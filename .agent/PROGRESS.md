@@ -11,9 +11,9 @@
 ## Milestone Tracker
 | Milestone | Status | Commit | Notes |
 | --- | --- | --- | --- |
-| M0: Baseline, `.agent/`, `.venv`, Volcengine Probe | DONE | pending-hash | `ruff` + 4 mock tests pass; Volcengine text+vision live probe OK (`3/50` calls) |
-| M1: Expo RN Host + `void-kit` + `_template` | IN_PROGRESS | - | Scaffolding `app/` |
-| M2: Synthetic Video + `01..03` Pipeline | PENDING | - | - |
+| M0: Baseline, `.agent/`, `.venv`, Volcengine Probe | DONE | `542a01a` | `ruff` + 4 mock tests pass; Volcengine text+vision live probe OK (`3/50` calls) |
+| M1: Expo RN Host + `void-kit` + `_template` | DONE | pending-hash | `tsc --noEmit` clean; Jest 3 suites / 9 tests passed |
+| M2: Synthetic Video + `01..03` Pipeline | IN_PROGRESS | - | Implementing `00_gen_sample_video.py` through `03_build_spec.py` |
 | M3: Redline Gate + `04_weave_agents` + `demo_social` | PENDING | - | - |
 | M4: `05_visual_check` + Android Emulator QA | PENDING | - | - |
 | M5: `verify_mvp.ps1` + Docs + Final Summary | PENDING | - | - |

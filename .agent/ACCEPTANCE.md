@@ -9,12 +9,12 @@
 - [x] Android toolchain (`java`, `adb`, `emulator -list-avds`) verified and recorded
 
 ## Milestone 1
-- [ ] `app/` Expo + TypeScript host initialized with `react-native-reanimated`, `react-native-gesture-handler`, Jest
-- [ ] `networkGuard.ts` loaded on line 1 of app entry; blocks `fetch`, `XMLHttpRequest`, `WebSocket` with `VoidNetworkBlockedError`
-- [ ] `void-kit/` (`seededRng`, `fakeDelay`, `memoryStore`, `PopupOverlay`) implemented
-- [ ] `HostShell.tsx` & `registry.ts` support cloth switching, Deep Link `magiccloth://open/<id>?seed=<n>`, and one-click reset
-- [ ] `cloths/_template/` 2-page exemplar implemented
-- [ ] `npx tsc --noEmit` and `npm test` pass (with explicit assertions blocking `fetch`/`XHR`/`WebSocket`)
+- [x] `app/` Expo + TypeScript host initialized with `react-native-reanimated`, `react-native-gesture-handler`, Jest
+- [x] `networkGuard.ts` loaded on line 1 of app entry; blocks `fetch`, `XMLHttpRequest`, `WebSocket` with `VoidNetworkBlockedError`
+- [x] `void-kit/` (`seededRng`, `fakeDelay`, `memoryStore`, `PopupOverlay`) implemented
+- [x] `HostShell.tsx` & `registry.ts` support cloth switching, Deep Link `magiccloth://open/<id>?seed=<n>`, and one-click reset
+- [x] `cloths/_template/` 2-page exemplar implemented
+- [x] `npx tsc --noEmit` and `npm test` pass (with explicit assertions blocking `fetch`/`XHR`/`WebSocket`)
 
 ## Milestone 2
 - [ ] `00_gen_sample_video.py` generates realistic 1080×2400 vertical social screen recording (`workspace/inbox/sample.mp4`)
