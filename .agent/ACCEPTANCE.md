@@ -24,9 +24,9 @@
 - [x] Offline mock `pytest` + `ruff` pass AND live `00 -> 03` run produces valid artifacts
 
 ## Milestone 3
-- [ ] `redline_gate.py` statically blocks network libs, global network APIs, DB libs, and external URLs
-- [ ] `04_weave_agents.py` weaves `app/src/cloths/demo_social/` via Architect + Parallel Page Weavers + repair loop
-- [ ] `demo_social` passes `redline_gate`, `npx tsc --noEmit`, and `npm test`
+- [x] `redline_gate.py` statically blocks network libs, global network APIs, DB libs, and external URLs
+- [x] `04_weave_agents.py` weaves `app/src/cloths/demo_social/` via Architect + Parallel Page Weavers + repair loop
+- [x] `demo_social` passes `redline_gate`, `npx tsc --noEmit`, and `npm test`
 
 ## Milestone 4
 - [ ] `05_visual_check.py` compares original keyframes vs rendered screenshots via `doubao-seed-2-2-turbo-261215`

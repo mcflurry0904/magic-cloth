@@ -28,12 +28,16 @@ describe('PopupOverlay & Cloth Registry', () => {
     expect(selectStepTriggeredPopup(rules, 4, new Set(['ad-1']))).toBeNull();
   });
 
-  it('registers _template cloth in registry', () => {
+  it('registers _template and demo_social cloths in registry', () => {
     const cloths = listCloths();
     expect(cloths.some((c) => c.id === '_template')).toBe(true);
+    expect(cloths.some((c) => c.id === 'demo_social')).toBe(true);
     const tpl = getCloth('_template');
     expect(tpl?.defaultSeed).toBe(42);
     expect(tpl?.popups?.length).toBeGreaterThanOrEqual(1);
+    const demo = getCloth('demo_social');
+    expect(demo?.defaultSeed).toBe(42);
+    expect(demo?.popups?.length).toBeGreaterThanOrEqual(1);
   });
 
   it('parses magiccloth://open/<id>?seed=<n> deep links', () => {
