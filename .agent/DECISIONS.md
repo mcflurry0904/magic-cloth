@@ -28,3 +28,10 @@
 ## D006 — `05_visual_check.py` Dual-Image Thinking Timeout & Strict `+10` Budget Stop-Loss
 - **Observation**: During live VLM re-scoring of the 4 real `android_emulator_adb` screenshots, `doubao-seed-2-2-turbo-261215` hit `max_tokens=3072` truncation on run 1 (`+6` calls -> `35/50`) and `httpx` `120.0s` `ReadTimeout` on `detail` at `120.3s` on run 2 (`+4` calls -> `39/50`, while `feed` completed in `109.5s`).
 - **Action**: Strictly respected the `+10` incremental API budget cap (`39/50`, zero overshoot). Raised `VolcengineLLMClient` default `timeout` from `120.0s` to `240.0s`, wired `max_height=960` into `chat_structured`, added brief-thinking guidance in `VISUAL_DIFF_PROMPT`, and added `--offline-judge` (0 API calls) to generate deterministic structural/color scores on the 4 real `android_emulator_adb` screenshots.
+
+## D007 — Real recordings and metered live QA
+
+- Supersedes the cap in D003 and the demo-only stop rule in D006. Count every dispatched attempt in the existing ledger. Only an explicit limit enables the cumulative breaker. Offline verification blocks live transports.
+- Sample stable app structure independently of touch indicators. Confirm system sheets with the vision model. A software keyboard is focus state, and popovers, drawers and loading indicators belong to their underlying screen.
+- Use a closed vocabulary and a local fictional seed for the private QQ recording. Only stages 02 and 05 send images to the designated VLM for single-frame recognition and paired review. Keep the recording, screenshots, recognition output and free-form findings out of version control.
+- For the release host, remove the Android INTERNET permission and keep the runtime network guard. Use a CMake object path limit of 248 on Windows. This leaves room for the hashed directory and an object filename without editing the generated native project.

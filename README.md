@@ -19,18 +19,18 @@ magic-cloth/
 ├── AGENT.md                  # 第一准则（只读遵守）
 ├── .agent/                   # 长任务状态机与决策记录（GOAL/PLAN/PROGRESS/DECISIONS/ACCEPTANCE）
 ├── pipeline/                 # Python 异步视频切片 + VLM 识别 + 多 Agent 织布管线
-│   ├── common/               # config / Pydantic v2 契约 / 50 次预算熔断客户端 / 静态红线门禁
+│   ├── common/               # config / Pydantic v2 契约 / 可选调用上限与计量 / 静态红线门禁
 │   ├── 00_gen_sample_video.py# 合成 1080×2400 竖屏社交 App 演示录屏
-│   ├── 01_slice.py           # FFmpeg + NumPy 帧差切片 + 瞬态红色触摸点坐标检测
+│   ├── 01_slice.py           # 稳定区间、导航栏与边缘特征去重，可选触点检测
 │   ├── 02_recognize.py       # 并发调用 doubao-seed-2-2-turbo-261215 识别页面与跳转拓扑
-│   ├── 03_build_spec.py      # 调用 deepseek-v4-1-flash-261214 清洗脱敏产出 cloth_spec & mock_seed
+│   ├── 03_build_spec.py      # 合并交互态并生成脱敏规格与本地虚构数据
 │   ├── 04_weave_agents.py    # 架构师 + 并行页面织布工 + 红线/TS 自动修复闭环
 │   ├── 05_visual_check.py    # 对比原始关键帧与渲染截图，产出结构化视觉差异报告
 │   └── tests/                # 全离线 Mock 单元测试（0 API 消耗）
 ├── app/                      # React Native (Expo + TypeScript) 单壳底座
 │   ├── src/host/             # networkGuard（硬封死 fetch/XHR/WebSocket）、registry、HostShell
 │   ├── src/void-kit/         # seededRng、fakeDelay、memoryStore、PopupOverlay
-│   └── src/cloths/           # _template（手写样板布）+ demo_social（多 Agent 自动织出）
+│   └── src/cloths/           # _template、demo_social、qq
 ├── scripts/verify_mvp.ps1    # 零 API 消耗的一键离线复验脚本
 └── reports/                  # 视觉质检报告 visual_check.md 与总汇报 mvp_summary.md
 ```
@@ -67,19 +67,47 @@ cd ..
 该脚本强制开启 `MAGIC_CLOTH_OFFLINE=1`，依次执行：
 1. Python `ruff check`
 2. Python `pytest`（全 Mock）
-3. `redline_gate` 静态红线扫描（`_template` 与 `demo_social`）
+3. `redline_gate` 静态红线扫描全部布匹
 4. `app/` 的 `npx tsc --noEmit`
 5. `app/` 的 `npm test -- --watchAll=false`（含 `fetch` / `XMLHttpRequest` / `WebSocket` 运行时熔断断言）
 
 ## 接入真实手机录屏 `.mp4` 跑全链路
 
-将你的竖屏操作录屏（建议在手机开发者选项中开启“显示点按操作”）放入 `workspace/inbox/my_app.mp4`，然后一行命令串跑 `01 -> 05`：
+将竖屏录屏放入 `workspace/inbox/`。触摸标记可选。默认最多 12 帧，分栏及浮层较多时可提高上限。阶段 02 和 05 会把缩放后的画面发送给配置的视觉模型，只使用获授权的素材。原录屏、识别结果、截图和详细评语均保存在被 Git 忽略的 `workspace/`。
 
 ```powershell
-$env:PYTHONPATH = "$PWD\pipeline"; $py = ".\pipeline\.venv\Scripts\python.exe"; $id = "my_app"; & $py pipeline\01_slice.py --video workspace\inbox\$id.mp4 --run-id $id; & $py pipeline\02_recognize.py --run-id $id; & $py pipeline\03_build_spec.py --run-id $id; & $py pipeline\04_weave_agents.py --run-id $id; & $py pipeline\05_visual_check.py --run-id $id
+$py = ".\pipeline\.venv\Scripts\python.exe"
+$id = "my_app"
+& $py pipeline\01_slice.py --video workspace\inbox\$id.mp4 --run-id $id --max-keyframes 17
+& $py pipeline\02_recognize.py --run-id $id
+& $py pipeline\03_build_spec.py --run-id $id
+& $py pipeline\04_weave_agents.py --run-id $id
 ```
 
-> 说明：真实模型调用在 `pipeline/common/llm_client.py` 中受全局 50 次预算上限保护，实时落盘至 `workspace/api_usage.json`。
+阶段 04 会重写目标布匹。保留已打磨的源码时，直接用现有源码构建。各路由的截图放入 `workspace/runs/<id>/screenshots/<route>.png` 后运行 `05_visual_check.py --run-id <id>`。阶段 03 对 `qq` 使用封闭的功能词表和独立的虚构种子，禁止原始文案进入代码生成。其他项目使用模型合成，入库前也应审核隐私。
+
+调用默认不限次数，`VOLCENGINE_MAX_CALLS` 可设置累计上限。每次请求派发前计入 `workspace/api_usage.json`，重试单独计数。`MAGIC_CLOTH_OFFLINE=1` 阻止真实模型调用。
+
+### QQ 离线 Release 与模拟器质检
+
+使用已有 Gradle 缓存和 Android SDK，在仓库根目录执行。模拟器脚本使用 `magic_cloth_api35` 和 5556 端口，会替换模拟器上已安装的同包应用，结束后关闭本次启动的 AVD。
+
+```powershell
+$env:NODE_ENV = "production"
+$env:EXPO_OFFLINE = "1"
+Push-Location app
+try {
+    if (!(Test-Path android)) { npx expo prebuild --platform android --no-install }
+    Set-Location android
+    .\gradlew.bat :app:assembleRelease --offline --no-daemon --max-workers=4 "-PreactNativeArchitectures=x86_64" --init-script ..\..\scripts\android-short-path.gradle
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    New-Item -ItemType Directory -Force ..\..\workspace\builds | Out-Null
+    Copy-Item app\build\outputs\apk\release\app-release.apk ..\..\workspace\builds\magic-cloth-x86_64.apk
+} finally { Pop-Location }
+& .\pipeline\.venv\Scripts\python.exe scripts\capture_qq.py
+if ($LASTEXITCODE -ne 0) { throw 'Capture failed' }
+& .\pipeline\.venv\Scripts\python.exe pipeline\05_visual_check.py --run-id qq
+```
 
 ## React Native 底座与 Deep Link 启动
 
@@ -91,4 +119,5 @@ $env:PYTHONPATH = "$PWD\pipeline"; $py = ".\pipeline\.venv\Scripts\python.exe"; 
 - Deep Link 直达指定布匹并固定随机种子：
   - `magiccloth://open/_template?seed=42`
   - `magiccloth://open/demo_social?seed=42`
+  - `magiccloth://open/qq?seed=42&route=messages&chrome=0` 支持 `messages`、`add_friend`、`search`、`chat`、`contacts`。
   - 可选参数：`&page=feed|detail|messages|profile`、`&chrome=0`（隐藏右上角极简控制胶囊以获得 100% 纯净画面）。
