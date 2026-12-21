@@ -2,7 +2,7 @@
 .SYNOPSIS
     Zero-API-cost offline verification script for Magic Cloth MVP.
 .DESCRIPTION
-    Runs Python ruff + pytest (all mocked), static redline_gate on _template & demo_social,
+    Runs Python ruff + pytest (all mocked), static redline_gate on all cloths,
     React Native TypeScript type-check (tsc --noEmit), and Jest unit tests.
     Guarantees 0 real Volcengine API calls by enabling MAGIC_CLOTH_OFFLINE=1 and checking api_usage.json delta.
 #>
@@ -35,7 +35,10 @@ $callsBefore = Get-ApiCallCount -Path $usagePath
 # Enforce strict offline mode for all child commands
 $env:MAGIC_CLOTH_OFFLINE = '1'
 $env:VOLCENGINE_API_KEY = ''
+$env:VOLCENGINE_MAX_CALLS = ''
 $env:PYTHONPATH = $pipelineDir
+$env:npm_config_offline = 'true'
+$env:EXPO_OFFLINE = '1'
 
 Write-Host "=== [1/5] Python Ruff Lint ===" -ForegroundColor Cyan
 & (Join-Path $venvScripts 'ruff.exe') check $pipelineDir
@@ -45,10 +48,9 @@ Write-Host "=== [2/5] Python Offline Pytest ===" -ForegroundColor Cyan
 & (Join-Path $venvScripts 'pytest.exe') (Join-Path $pipelineDir 'tests') -v
 if ($LASTEXITCODE -ne 0) { throw "Pytest failed (exit $LASTEXITCODE)" }
 
-Write-Host "=== [3/5] Static Redline Gate (_template & demo_social) ===" -ForegroundColor Cyan
+Write-Host "=== [3/5] Static Redline Gate (all cloths) ===" -ForegroundColor Cyan
 & (Join-Path $venvScripts 'python.exe') -m common.redline_gate `
-    (Join-Path $repoRoot 'app\src\cloths\_template') `
-    (Join-Path $repoRoot 'app\src\cloths\demo_social')
+    (Join-Path $repoRoot 'app\src\cloths')
 if ($LASTEXITCODE -ne 0) { throw "Redline gate failed (exit $LASTEXITCODE)" }
 
 Write-Host "=== [4/5] React Native TypeScript Check (tsc --noEmit) ===" -ForegroundColor Cyan
@@ -66,6 +68,7 @@ try {
 
 $callsAfter = Get-ApiCallCount -Path $usagePath
 $delta = $callsAfter - $callsBefore
+if ($callsBefore -lt 0 -or $callsAfter -lt 0) { throw 'Invalid API ledger' }
 if ($delta -ne 0) {
     throw "Offline verification unexpectedly changed api_usage.json by $delta calls!"
 }

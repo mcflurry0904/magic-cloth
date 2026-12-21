@@ -26,6 +26,7 @@ class KeyframeItem(BaseModel):
     height: int
     segment_start_sec: float
     segment_end_sec: float
+    system_candidate: bool = False
 
 
 class TransitionClip(BaseModel):
@@ -74,6 +75,12 @@ class PageRecognition(BaseModel):
     page_type: str
     title: str
     summary: str = ""
+    ignore_frame: bool = False
+    input_focused: bool = False
+    overlay: Literal["none", "popover", "loading", "drawer", "modal"] = "none"
+    state: str = ""
+    trigger: str = ""
+    tab: bool = False
     theme_tokens: ThemeTokens = Field(default_factory=ThemeTokens)
     components: list[UIComponentNode] = Field(default_factory=list)
     interactive_hotspots: list[str] = Field(default_factory=list)
@@ -89,6 +96,7 @@ class TransitionEdge(BaseModel):
 
 class RecognitionReport(BaseModel):
     run_id: str
+    ignored_frames: list[PageRecognition] = Field(default_factory=list)
     pages: list[PageRecognition] = Field(default_factory=list)
     edges: list[TransitionEdge] = Field(default_factory=list)
 
@@ -106,7 +114,17 @@ class PopupTriggerSpec(BaseModel):
     after_ms: int = 6000
 
 
+class OverlaySpec(BaseModel):
+    kind: Literal["popover", "loading", "drawer", "modal"]
+    trigger: str
+    items: list[str] = Field(default_factory=list)
+
+
 class ClothPageSpec(BaseModel):
+    reference_frame: str = ""
+    input_focused: bool = False
+    states: list[str] = Field(default_factory=list)
+    overlays: list[OverlaySpec] = Field(default_factory=list)
     page_id: str
     route: str
     title: str
@@ -123,7 +141,8 @@ class ClothSpec(BaseModel):
     version: str = "0.1.0"
     default_seed: int = 42
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
-    tabs: list[str] = Field(default_factory=lambda: ["feed", "messages", "profile"])
+    tabs: list[str] = Field(default_factory=list)
+    shared_state: list[str] = Field(default_factory=list)
     pages: list[ClothPageSpec] = Field(default_factory=list)
     edges: list[TransitionEdge] = Field(default_factory=list)
     popups: list[PopupTriggerSpec] = Field(default_factory=list)

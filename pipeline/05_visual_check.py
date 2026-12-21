@@ -196,7 +196,10 @@ EVALUATION RULES (MUST FOLLOW STRICTLY):
    - Layout hierarchy, spacing, and visual proportions
    - Color token & card/avatar palette correspondence (e.g., active red accent, card cover/avatar color mapping, dark/light surfaces)
    - Safe-area clearance and absence of text clipping/overflow.
-4. Keep internal reasoning brief (<150 words) and output the JSON object immediately.
+4. Never quote the source, including names, avatars, accounts, queries, messages or timestamps.
+   Report in Chinese, using only generic UI terms, no personal descriptions or examples.
+   The system keyboard is OS content. Compare the app input and the visible app area.
+5. Keep internal reasoning brief (<150 words) and output the JSON object immediately.
 Return STRICT JSON matching:
 {{
   "layout_score": 0-100,
@@ -230,7 +233,7 @@ async def compare_page_pair(
             model=VISION_MODEL,
             purpose=f"05_visual_check_{page_name}",
             max_tokens=8192,
-            max_retries=0,
+            max_retries=1,
             max_height=960,
         )
         return PageVisualDiff(
@@ -314,6 +317,15 @@ def format_markdown_report(report: VisualDiffReport) -> str:
             f"| `{p.page_name}` | {p.layout_score} | {p.color_score} | **{p.overall_score}** | {len(p.issues)} |"
         )
     lines.append("")
+    if report.cloth_id == "qq":
+        # Free-form judge feedback may quote the original recording. Keep it
+        # exclusively in ignored workspace, including on future re-runs.
+        lines.extend(["## 问题分级", "", "| 页面 | HIGH | MEDIUM | LOW |", "| --- | ---: | ---: | ---: |"])
+        for page in report.pages:
+            counts = [str(sum(i.severity == level for i in page.issues)) for level in ("high", "medium", "low")]
+            lines.append(f"| `{page.page_name}` | " + " | ".join(counts) + " |")
+        lines.extend(["", "逐项建议仅保存在本地 `workspace/runs/qq/visual_diff.json`。", ""])
+        return "\n".join(lines)
     lines.append("## Detailed Findings")
     for p in report.pages:
         lines.append("")
@@ -338,25 +350,26 @@ def pair_keyframes_with_screenshots(
     screenshots: dict[str, Path],
 ) -> list[tuple[str, Path, Path]]:
     rec = RecognitionReport.model_validate_json((run_dir / "recognition.json").read_text(encoding="utf-8"))
-    pairs: list[tuple[str, Path, Path]] = []
-    used_types: set[str] = set()
-
-    for page in rec.pages:
-        ptype = page.page_type.lower().strip()
-        if ptype in screenshots and ptype not in used_types:
-            orig = Path(page.image_path)
-            if orig.exists():
-                pairs.append((ptype, orig, screenshots[ptype]))
-                used_types.add(ptype)
-
-    # Fallback pairing by order if recognition page_type labels differed slightly
-    if not pairs and rec.pages:
-        for (route, shot), page in zip(screenshots.items(), rec.pages):
-            orig = Path(page.image_path)
-            if orig.exists():
-                pairs.append((route, orig, shot))
-
-    return pairs[:4]
+    pages = [p for p in rec.pages if not p.ignore_frame]
+    spec_path = run_dir / "cloth_spec.json"
+    references = {}
+    if spec_path.exists():
+        spec = ClothSpec.model_validate_json(spec_path.read_text(encoding="utf-8"))
+        references = {p.route: p.reference_frame for p in spec.pages if p.reference_frame}
+    pairs = []
+    for route, shot in screenshots.items():
+        if route in references:
+            candidates = [p for p in pages if p.keyframe_id == references[route]]
+        else:
+            candidates = [p for p in pages if route in {p.page_id, p.page_type}]
+        if not candidates:
+            raise ValueError(f"Missing reference for {route}")
+        chosen = min(candidates, key=lambda p: (p.overlay != "none", p.input_focused))
+        orig = Path(chosen.image_path)
+        if not orig.is_file():
+            raise FileNotFoundError(orig)
+        pairs.append((route, orig, shot))
+    return pairs
 
 
 async def run_visual_check(
@@ -374,7 +387,15 @@ async def run_visual_check(
     shots_dir = screenshots_dir or (base_run / "screenshots")
 
     screenshots: dict[str, Path] = {}
-    for route in ("feed", "detail", "messages", "profile"):
+    spec_path = base_run / "cloth_spec.json"
+    routes = []
+    if spec_path.exists():
+        spec = ClothSpec.model_validate_json(spec_path.read_text(encoding="utf-8"))
+        routes = [p.route for p in spec.pages]
+    if not routes:
+        rec = RecognitionReport.model_validate_json((base_run / "recognition.json").read_text(encoding="utf-8"))
+        routes = list(dict.fromkeys(p.page_type for p in rec.pages if not p.ignore_frame))
+    for route in routes:
         for candidate_name in (
             f"{route}.png",
             f"android_{route}.png",
@@ -386,10 +407,24 @@ async def run_visual_check(
                 screenshots[route] = cand
                 break
 
-    if not screenshots:
+    if not screenshots and run_id == "demo_social" and spec_path.exists() and not spec.pages:
         capture_source = "static_cloth_renderer_fallback"
-        screenshots = render_static_cloth_screenshots(base_run, shots_dir)
+        rendered = render_static_cloth_screenshots(base_run, shots_dir)
+        screenshots = {r: rendered[r] for r in routes if r in rendered}
 
+    missing = set(routes) - screenshots.keys()
+    if missing:
+        raise FileNotFoundError(f"Missing screenshots: {sorted(missing)}")
+    if run_id == "qq":
+        if offline_judge or capture_source != "android_emulator_adb":
+            raise ValueError("QQ requires live VLM and adb captures")
+        if set(screenshots) != {"messages", "add_friend", "chat", "contacts", "search"}:
+            raise ValueError("Incomplete QQ route set")
+        for route, path in screenshots.items():
+            with Image.open(path) as frame:
+                if path.name != route + ".png" or frame.size != (1080, 2400) or frame.format != "PNG":
+                    raise ValueError(f"Expected 1080x2400 adb PNG for {route}")
+                frame.verify()
     pairs = pair_keyframes_with_screenshots(base_run, screenshots)
     if not pairs:
         raise RuntimeError(f"No valid (original, rendered) image pairs found in {base_run}")
@@ -407,7 +442,7 @@ async def run_visual_check(
                 )
             )
         else:
-            async with VolcengineLLMClient() as owned_client:
+            async with VolcengineLLMClient(timeout=240) as owned_client:
                 diffs = list(
                     await asyncio.gather(
                         *(
@@ -431,8 +466,12 @@ async def run_visual_check(
         encoding="utf-8",
     )
     target_reports.mkdir(parents=True, exist_ok=True)
-    (target_reports / "visual_check.md").write_text(
-        format_markdown_report(report),
+    filename = "visual_check.md" if run_id == "demo_social" else f"visual_check_{run_id}.md"
+    markdown = format_markdown_report(report)
+    if not offline_judge:
+        markdown = markdown.replace("## Page-by-Page", f"Model `{VISION_MODEL}` · paired images\n\n## Page-by-Page")
+    (target_reports / filename).write_text(
+        markdown,
         encoding="utf-8",
     )
     return report

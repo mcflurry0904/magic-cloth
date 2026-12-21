@@ -12,6 +12,10 @@ SCANNABLE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".json"}
 
 RULES: list[tuple[str, re.Pattern[str]]] = [
     (
+        "NONDETERMINISTIC_STATE",
+        re.compile(r"\b(?:Math\.random|Date\.now|new\s+Date)\s*\(\s*\)"),
+    ),
+    (
         "FORBIDDEN_NETWORK_IMPORT",
         re.compile(
             r"""(?:from\s+['"]|require\(\s*['"])(?:axios|ky|got|superagent|node-fetch|cross-fetch|whatwg-fetch|socket\.io(?:-client)?|ws|@apollo/client|graphql-request|swr|@tanstack/react-query)['"]""",
@@ -21,7 +25,7 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "FORBIDDEN_NETWORK_API",
         re.compile(
-            r"""\b(?:fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon)\b"""
+            r"""\b(?:fetch\s*\(|(?:XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon)\b)"""
         ),
     ),
     (

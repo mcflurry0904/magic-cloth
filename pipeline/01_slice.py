@@ -46,7 +46,9 @@ def probe_video_metadata(video_path: Path) -> tuple[int, int, float, float]:
     return width, height, fps, duration
 
 
-def decode_analysis_frames(video_path: Path, target_w: int = ANALYSIS_W, target_h: int = ANALYSIS_H) -> list[np.ndarray]:
+def decode_analysis_frames(
+    video_path: Path, target_w: int = ANALYSIS_W, target_h: int = ANALYSIS_H, rate: float = 10
+) -> list[np.ndarray]:
     """Decode video frames via ffmpeg into compact RGB numpy arrays."""
     cmd = [
         "ffmpeg",
@@ -55,14 +57,14 @@ def decode_analysis_frames(video_path: Path, target_w: int = ANALYSIS_W, target_
         "-i",
         str(video_path),
         "-vf",
-        f"scale={target_w}:{target_h}",
+        f"fps={rate},scale={target_w}:{target_h}",
         "-f",
         "rawvideo",
         "-pix_fmt",
         "rgb24",
         "-",
     ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None)
     assert proc.stdout is not None
     frame_bytes = target_w * target_h * 3
     frames: list[np.ndarray] = []
@@ -72,8 +74,9 @@ def decode_analysis_frames(video_path: Path, target_w: int = ANALYSIS_W, target_
             if len(chunk) < frame_bytes:
                 break
             arr = np.frombuffer(chunk, dtype=np.uint8).reshape((target_h, target_w, 3))
-            frames.append(arr.copy())
-        proc.wait()
+            frames.append(arr)
+        if proc.wait():
+            raise RuntimeError("ffmpeg analysis failed")
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -98,13 +101,16 @@ def detect_transient_red_touch(
     transient = ((r - prev_r) > 25) | ((prev_g - g) > 45)
     mask = red_dominant & transient
 
+    mask[: round(len(mask) * 0.06)] = False  # pulsing recording indicator
+    mask[round(len(mask) * 0.98) :] = False
     pixel_count = int(mask.sum())
     if pixel_count < 35 or pixel_count > 4500:
         return None
 
     ys, xs = np.nonzero(mask)
     # Reject scattered artifacts: touch dots are compact circular clusters
-    if float(xs.std()) > 35.0 or float(ys.std()) > 35.0:
+    w, h = int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1
+    if not (0.8 <= w / h <= 1.25 and 0.65 < pixel_count / (w * h) < 0.9 and w <= 38):
         return None
 
     cx = int(round(float(xs.mean()) * full_w / curr.shape[1]))
@@ -113,55 +119,88 @@ def detect_transient_red_touch(
     return cx, cy, round(conf, 3)
 
 
+def structure_distance(a: np.ndarray, b: np.ndarray) -> float:
+    # Exclude OS chrome. Retain changes confined to app bars and side rails.
+    diff = np.abs(a.astype(np.int16) - b).mean(axis=2)
+    h, w = diff.shape
+    body = diff[int(0.06 * h) : int(0.97 * h)]
+    bars = [body[: h // 7], body[-h // 7 :], body[:, : w // 6], body[:, -w // 6 :]]
+    return float(max(body.mean(), 0.72 * max(area.mean() for area in bars)))
+
+
+def system_candidate(frame: np.ndarray) -> bool:
+    # Dimmed / blurred system sheets can resemble dark app pages. Keep for VLM confirmation.
+    light = frame[::3, ::3].mean(axis=2)
+    return bool(light.mean() < 155 and (light > 215).mean() < 0.14)
+
+
 def segment_stable_keyframes(
     frames: list[np.ndarray],
     fps: float,
-    diff_threshold: float = 2.0,
-    min_stable_sec: float = 0.5,
-    dedup_threshold: float = 4.5,
-    max_keyframes: int = 6,
+    diff_threshold: float = 2.5,
+    min_stable_sec: float = 0.48,
+    dedup_threshold: float = 5,
+    max_keyframes: int = 12,
 ) -> list[tuple[int, float, float]]:
-    """Return list of (frame_index, seg_start_sec, seg_end_sec) for visually distinct stable UI states."""
+    if max_keyframes < 1:
+        raise ValueError("max_keyframes must be positive")
     if not frames:
         return []
-
-    diffs = [0.0]
-    for i in range(1, len(frames)):
-        mad = float(np.abs(frames[i].astype(np.int16) - frames[i - 1].astype(np.int16)).mean())
-        diffs.append(mad)
-
-    min_len = max(2, int(round(min_stable_sec * fps)))
-    segments: list[tuple[int, int]] = []
-    start = 0
-    for i in range(1, len(frames)):
-        if diffs[i] > diff_threshold:
-            if i - start >= min_len:
-                segments.append((start, i - 1))
-            start = i
-    if len(frames) - start >= min_len:
-        segments.append((start, len(frames) - 1))
-
+    thumbs = [frame[::3, ::3] for frame in frames]
+    changes = [0.0] + [structure_distance(a, b) for a, b in zip(thumbs, thumbs[1:])]
+    bounds = [0] + [i for i, d in enumerate(changes) if d > diff_threshold] + [len(frames)]
+    segments = [
+        (a, b) for a, b in zip(bounds, bounds[1:]) if b - a >= max(2, round(fps * min_stable_sec))
+    ]
+    # Very short closing system pull-downs still need confirmation, even when
+    # the same sheet appeared at the beginning.
+    end_sheet = system_candidate(frames[-1]) and not system_candidate(
+        frames[max(0, len(frames) - int(fps) - 1)]
+    )
+    if end_sheet and (not segments or segments[-1][1] != len(frames)):
+        segments.append((len(frames) - 2, len(frames)))
     if not segments:
-        segments = [(0, len(frames) - 1)]
+        # Continuous motion: sample the quietest frame in each time window.
+        for window in np.array_split(np.arange(len(frames)), min(max_keyframes, len(frames))):
+            i = int(min(window, key=changes.__getitem__))
+            segments.append((i, i + 1))
 
-    selected: list[tuple[int, float, float]] = []
-    selected_thumbs: list[np.ndarray] = []
+    # Prefer sustained states, then maximize distance to retained frames across the whole recording.
+    candidates = {a + int((b - a - 1) * 0.4): (a, b) for a, b in segments}
+    selected = []
+    distances = dict.fromkeys(candidates, float("inf"))
+    # Reserve time coverage for long recordings and keep the earliest clear
+    # view of an app before transient state (edits, focus or overlays).
+    priority = [i for i, (a, b) in candidates.items() if b - a >= fps * 1.3]
+    if system_candidate(frames[0]) and end_sheet and max_keyframes > 2:
+        priority.append(min(candidates))
+    if end_sheet and max_keyframes > 1:
+        priority.append(max(candidates))
+    while candidates and len(selected) < max_keyframes:
+        force = False
+        if priority:
+            idx = priority.pop(0)
+            if idx not in candidates:
+                continue
+            force = end_sheet and idx in (min(candidates), max(candidates))
+        else:
+            idx = max(
+                candidates,
+                key=lambda i: distances[i] * min(1.0, (candidates[i][1] - candidates[i][0]) / fps),
+            )
+        if distances[idx] < dedup_threshold and not force:
+            candidates.pop(idx)
+            continue
+        start, end = candidates.pop(idx)
+        selected.append((idx, round(start / fps, 3), round((end - 1) / fps, 3)))
+        for other in candidates:
+            distances[other] = min(distances[other], structure_distance(thumbs[other], thumbs[idx]))
+    return sorted(selected)
 
-    for seg_start, seg_end in segments:
-        # Pick frame 40% into the stable segment to avoid trailing touch dots at the end
-        pick_idx = seg_start + max(0, int((seg_end - seg_start) * 0.4))
-        thumb = frames[pick_idx][::4, ::4, :].astype(np.int16)
-        is_dup = any(float(np.abs(thumb - prev).mean()) < dedup_threshold for prev in selected_thumbs)
-        if not is_dup:
-            selected.append((pick_idx, round(seg_start / fps, 3), round(seg_end / fps, 3)))
-            selected_thumbs.append(thumb)
-        if len(selected) >= max_keyframes:
-            break
 
-    return selected
-
-
-def extract_full_frame_png(video_path: Path, timestamp_sec: float, output_png: Path) -> tuple[int, int]:
+def extract_full_frame_png(
+    video_path: Path, timestamp_sec: float, output_png: Path
+) -> tuple[int, int]:
     output_png.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg",
@@ -181,7 +220,9 @@ def extract_full_frame_png(video_path: Path, timestamp_sec: float, output_png: P
         return img.width, img.height
 
 
-def extract_transition_clip(video_path: Path, start_sec: float, end_sec: float, output_mp4: Path) -> None:
+def extract_transition_clip(
+    video_path: Path, start_sec: float, end_sec: float, output_mp4: Path
+) -> None:
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
     duration = max(0.3, end_sec - start_sec)
     cmd = [
@@ -206,30 +247,39 @@ def extract_transition_clip(video_path: Path, start_sec: float, end_sec: float, 
     subprocess.run(cmd, check=True)
 
 
-def run_slice(video_path: Path, run_id: str, output_dir: Path | None = None) -> SliceManifest:
+def run_slice(
+    video_path: Path, run_id: str, output_dir: Path | None = None, max_keyframes: int = 12
+) -> SliceManifest:
     run_dir = output_dir or (RUNS_DIR / run_id)
     kf_dir = run_dir / "keyframes"
     tr_dir = run_dir / "transitions"
     run_dir.mkdir(parents=True, exist_ok=True)
 
     width, height, fps, duration = probe_video_metadata(video_path)
-    frames = decode_analysis_frames(video_path)
+    rate = min(fps, 10.0)
+    frames = decode_analysis_frames(video_path, rate=rate)
 
     # Detect transient red touch clusters (debounced by 0.8s)
-    lookback = max(2, int(round(0.45 * fps)))
+    lookback = max(2, int(round(0.45 * rate)))
     raw_touches: list[TouchPoint] = []
     last_touch_t = -10.0
     for idx in range(lookback, len(frames)):
-        t_sec = round(idx / fps, 3)
+        t_sec = round(idx / rate, 3)
         if t_sec - last_touch_t < 0.8:
             continue
         hit = detect_transient_red_touch(frames[idx], frames[idx - lookback], width, height)
         if hit is not None:
             cx, cy, conf = hit
+            # A newly visible red avatar persists after the touch would have vanished.
+            future = frames[min(idx + lookback, len(frames) - 1)]
+            x, y = int(cx * future.shape[1] / width), int(cy * future.shape[0] / height)
+            r, g, b = map(int, future[y, x])
+            if r > 190 and r - max(g, b) > 75:
+                continue
             raw_touches.append(
                 TouchPoint(
                     timestamp_sec=t_sec,
-                    frame_index=idx,
+                    frame_index=round(t_sec * fps),
                     x=cx,
                     y=cy,
                     norm_x=round(cx / float(width), 4),
@@ -239,17 +289,18 @@ def run_slice(video_path: Path, run_id: str, output_dir: Path | None = None) -> 
             )
             last_touch_t = t_sec
 
-    seg_picks = segment_stable_keyframes(frames, fps=fps)
+    seg_picks = segment_stable_keyframes(frames, fps=rate, max_keyframes=max_keyframes)
     keyframes: list[KeyframeItem] = []
     for n, (f_idx, seg_s, seg_e) in enumerate(seg_picks, start=1):
         kf_id = f"kf_{n:02d}"
-        ts = round(f_idx / fps, 3)
+        ts = round(f_idx / rate, 3)
         png_path = kf_dir / f"{kf_id}.png"
         kw, kh = extract_full_frame_png(video_path, ts, png_path)
         keyframes.append(
             KeyframeItem(
                 keyframe_id=kf_id,
-                frame_index=f_idx,
+                frame_index=round(ts * fps),
+                system_candidate=system_candidate(frames[f_idx]),
                 timestamp_sec=ts,
                 image_path=str(png_path),
                 width=kw,
@@ -306,12 +357,15 @@ def run_slice(video_path: Path, run_id: str, output_dir: Path | None = None) -> 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Slice screen recording into keyframes, touches, and transitions.")
+    parser = argparse.ArgumentParser(
+        description="Slice screen recording into keyframes, touches, and transitions."
+    )
     parser.add_argument("--video", type=Path, default=INBOX_DIR / "sample.mp4")
     parser.add_argument("--run-id", type=str, default="demo_social")
+    parser.add_argument("--max-keyframes", type=int, default=12)
     args = parser.parse_args()
 
-    manifest = run_slice(args.video, run_id=args.run_id)
+    manifest = run_slice(args.video, run_id=args.run_id, max_keyframes=args.max_keyframes)
     print(
         f"Sliced {args.video.name} -> {len(manifest.keyframes)} keyframes, "
         f"{len(manifest.touch_points)} touch points, {len(manifest.transitions)} transition clips."

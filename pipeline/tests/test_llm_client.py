@@ -54,7 +54,7 @@ async def test_budget_counter_persists_and_blocks_at_limit(tmp_path: Path) -> No
     async with VolcengineLLMClient(
         api_key="test-key",
         usage_path=usage_file,
-        budget_limit=2,
+        max_calls=2,
         transport=transport,
     ) as client:
         res1 = await client.chat_structured(PingSchema, "ping 1", purpose="unit1")
@@ -78,7 +78,7 @@ async def test_concurrent_calls_respect_budget_lock(tmp_path: Path) -> None:
     async with VolcengineLLMClient(
         api_key="test-key",
         usage_path=usage_file,
-        budget_limit=3,
+        max_calls=3,
         transport=transport,
     ) as client:
         results = await asyncio.gather(
@@ -110,7 +110,7 @@ async def test_vision_call_encodes_image_and_tracks_model(tmp_path: Path) -> Non
     async with VolcengineLLMClient(
         api_key="test-key",
         usage_path=usage_file,
-        budget_limit=50,
+        max_calls=50,
         transport=httpx.MockTransport(handler),
     ) as client:
         out = await client.chat_vision("What color?", [img_path], purpose="vision-test")

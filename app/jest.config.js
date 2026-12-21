@@ -5,6 +5,7 @@ module.exports = {
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
   moduleNameMapper: {
     '^react-native$': '<rootDir>/__mocks__/react-native.ts',
+    '^react-native-safe-area-context$': '<rootDir>/__mocks__/safe-area.ts',
     '^expo-linking$': '<rootDir>/__mocks__/expo-linking.ts',
     '^expo-status-bar$': '<rootDir>/__mocks__/expo-status-bar.ts',
   },

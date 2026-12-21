@@ -1,10 +1,11 @@
-"""Async Volcengine Ark OpenAI-compatible client with hard 50-call budget circuit breaker."""
+"""Async Volcengine Ark OpenAI-compatible client with persistent metering and an optional budget."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
 import json
+import os
 import re
 from datetime import datetime, timezone
 from io import BytesIO
@@ -17,7 +18,6 @@ from pydantic import BaseModel
 
 from common.config import (
     API_USAGE_PATH,
-    MAX_API_BUDGET,
     TEXT_CODE_MODEL,
     VISION_MODEL,
     get_api_key,
@@ -91,14 +91,17 @@ class VolcengineLLMClient:
         api_key: str | None = None,
         base_url: str | None = None,
         usage_path: Path | None = None,
-        budget_limit: int = MAX_API_BUDGET,
+        max_calls: int | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         timeout: float = 240.0,
     ) -> None:
         self.api_key = api_key if api_key is not None else get_api_key()
         self.base_url = (base_url or get_base_url()).rstrip("/")
         self.usage_path = usage_path or API_USAGE_PATH
-        self.budget_limit = budget_limit
+        limit = os.getenv("VOLCENGINE_MAX_CALLS", "").strip()
+        self.max_calls = int(limit) if limit else max_calls
+        if self.max_calls is not None and self.max_calls < 0:
+            raise ValueError("VOLCENGINE_MAX_CALLS must be non-negative")
         self._transport = transport
         self._timeout = timeout
         self._client: httpx.AsyncClient | None = None
@@ -129,10 +132,11 @@ class VolcengineLLMClient:
                 data = json.loads(self.usage_path.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and "total_calls" in data:
                     return data
-            except (json.JSONDecodeError, OSError):
-                pass
+            except (json.JSONDecodeError, OSError) as exc:
+                raise LLMClientError("Cannot read usage ledger") from exc
+            raise LLMClientError("Invalid usage ledger")
         return {
-            "budget_limit": self.budget_limit,
+            "budget_limit": self.max_calls,
             "total_calls": 0,
             "by_model": {},
             "history": [],
@@ -145,17 +149,17 @@ class VolcengineLLMClient:
         tmp_path.replace(self.usage_path)
 
     async def _reserve_budget_slot(self, model: str, purpose: str) -> int:
-        if is_offline_mode() and self._transport is None:
+        if is_offline_mode() and not isinstance(self._transport, httpx.MockTransport):
             raise BudgetExceededError("Live Volcengine API calls are disabled in MAGIC_CLOTH_OFFLINE mode.")
         async with self._lock():
             usage = self._read_usage()
             total = int(usage.get("total_calls", 0))
-            if total >= self.budget_limit:
+            if self.max_calls is not None and total >= self.max_calls:
                 raise BudgetExceededError(
-                    f"Volcengine API budget exceeded: {total}/{self.budget_limit} calls used."
+                    f"Volcengine API budget exceeded: {total}/{self.max_calls} calls used."
                 )
             total += 1
-            usage["budget_limit"] = self.budget_limit
+            usage["budget_limit"] = self.max_calls
             usage["total_calls"] = total
             by_model = dict(usage.get("by_model", {}))
             by_model[model] = int(by_model.get(model, 0)) + 1
@@ -196,6 +200,8 @@ class VolcengineLLMClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if model in {VISION_MODEL, TEXT_CODE_MODEL}:
+            payload["thinking"] = {"type": "disabled"}
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -224,10 +230,7 @@ class VolcengineLLMClient:
                 content = "".join(
                     part.get("text", "") for part in content if isinstance(part, dict)
                 )
-            content_str = str(content or "").strip()
-            if not content_str and message.get("reasoning_content"):
-                content_str = str(message.get("reasoning_content"))
-            return content_str
+            return str(content or "").strip()
         except httpx.HTTPError as exc:
             raise LLMClientError(f"Network/HTTP error calling {model}: {exc}") from exc
         finally:

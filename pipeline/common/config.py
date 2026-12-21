@@ -18,7 +18,6 @@ REPORTS_DIR = REPO_ROOT / "reports"
 DEFAULT_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 TEXT_CODE_MODEL = "deepseek-v4-1-flash-261214"
 VISION_MODEL = "doubao-seed-2-2-turbo-261215"
-MAX_API_BUDGET = 50
 
 
 def get_api_key() -> str:

@@ -1,4 +1,5 @@
 import { installNetworkGuard } from './src/host/networkGuard';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import React from 'react';
 
 import { HostShell } from './src/host/HostShell';
@@ -6,5 +7,9 @@ import { HostShell } from './src/host/HostShell';
 installNetworkGuard(true);
 
 export default function App(): React.JSX.Element {
-  return <HostShell />;
+  return (
+    <SafeAreaProvider>
+      <HostShell />
+    </SafeAreaProvider>
+  );
 }
