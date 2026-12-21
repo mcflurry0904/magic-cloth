@@ -1,0 +1,7 @@
+// Windows Ninja cannot create intermediate directories beyond MAX_PATH.
+// Ask CMake to hash long object paths without changing generated Expo files.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_OBJECT_PATH_MAX=248'
+    }
+}
