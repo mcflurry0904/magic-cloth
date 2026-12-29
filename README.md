@@ -133,3 +133,5 @@ adb shell "am start -W -a android.intent.action.VIEW -d 'magiccloth://open/playg
 将 `hub` 换为 `canvas`、`pads`、`whack`、`cards`、`grid2048`、`fidget` 或 `bloom` 即可进入对应玩具。可追加 `&theme=pool` 或 `&theme=plum` 换色，默认使用 `studio`。追加 `&chaos=1` 启用按手势次数触发的捣蛋卡片。切换玩具开启新一局，顶部复位键重建当前玩具，换色保留局面。
 
 本卡带只使用本地资源。离线运行 `.\scripts\verify_mvp.ps1`，按上方 Release 步骤构建至复制 APK 为止。无需运行录屏识别、织布或视觉模型。
+
+见 [Playground 玩法、实拍与验收记录](reports/playground_showcase.md)。关闭模拟器后，运行 `.\pipeline\.venv\Scripts\python.exe scripts\verify_playground_emulator.py --round replay` 可重新安装并验收八个路由。脚本使用专用的 `magic_cloth_api35`，会清空该模拟器的 logcat，重写本机 `workspace/runs/playground/replay/` 下的截图与日志，并在结束时关闭模拟器。

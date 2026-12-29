@@ -27,3 +27,9 @@ verify_mvp 通过，Ruff、18/18 Pytest、47 个布匹文件零违规、TSC 及 
 新增 scripts/verify_playground_emulator.py 与 [本地图文报告](../reports/playground_showcase.md)。逐页检查原始 1080 × 2400 和 540 × 1200 预览。第一轮修整花面、牌底、画坊高光与触控范围，纠正换色测试点。第二轮完善印章位置、花瓣分层、滑动插值、键帽动画复用与手势、得分读数。第二包 25,115,840 字节，定稿 25,118,228 字节，均仅 x86_64，清单无 INTERNET。定稿 SHA-256 为 95F24E9DD1A3C26A31494379D6AE29CF84A0965CDE171412063CD8BAAC03F6EE。
 
 首轮大厅差分失败、进程查询超时以及一次独立复跑时系统桌面弹窗拦截输入均保留记录。改用 Windows 进程快照与前台窗口检查。replay 轮完整成功，8/8 COLD 与触控通过，7/7 复位通过，4 个加测、双主题切换与弹窗关闭通过。两次定稿的初始画面去除系统栏后逐像素一致。指定 logcat 异常为零，模拟器残留 0。两组定稿证据各 33 对 PNG，61 个本地链接验证有效。离线五关 18/18、47 文件、68/68、API +0，独立验收脚本 Ruff 通过。
+
+## M5 · 收口
+
+最终 verify_mvp.ps1 五关通过。Ruff 通过，Pytest 18/18，红线扫描 47 文件零违规，tsc --noEmit 通过，Jest 10 套 68/68（基线 21 项，新增 47 项）。API 增量 0，115 次历史计数和台账 SHA-256 均与起点一致。aapt 再次核实最终副本只有 x86_64 且不含 INTERNET。README 增补独立实拍入口。
+
+基线对比确认 AGENT.md、三个旧布匹与原测试、void-kit、依赖、应用清单配置及 verify_mvp.ps1 均未改动。新增和修改共 36 个文本文件，无大文件或二进制。已将本次构建的原生目录归档到 workspace/runs/playground/android-build，app/android 不再存在。自动审批拒绝递归删除格式工具，改为保留在忽略目录 workspace/tools/prettier-3.8.1，并用它复核了新增代码格式。验收图和日志在 workspace/runs/playground/replay，无残留模拟器进程。
