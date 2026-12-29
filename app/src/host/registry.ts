@@ -9,7 +9,8 @@ export interface MagicClothProps {
   seed: number;
   resetNonce: number;
   initialRoute?: string;
-  launch?: { theme?: string; chaos?: boolean; showChrome?: boolean };
+  params?: Record<string, string>;
+  showChrome?: boolean;
   onInteractionStep?: () => void;
 }
 
@@ -48,8 +49,7 @@ export interface ParsedDeepLink {
   page?: string;
   showChrome?: boolean;
   popup?: string;
-  theme?: string;
-  chaos?: boolean;
+  params?: Record<string, string>;
 }
 
 /**
@@ -65,41 +65,43 @@ export function parseMagicClothUrl(rawUrl: string): ParsedDeepLink | null {
   if (!match) {
     return null;
   }
-  const clothId = decodeURIComponent(match[1]);
-  const result: ParsedDeepLink = { clothId };
-  const query = match[2];
-  if (query) {
-    const params = query.split('&');
-    for (const part of params) {
+  try {
+    const result: ParsedDeepLink = { clothId: decodeURIComponent(match[1]) };
+    for (const part of (match[2] ?? '').split('&')) {
       if (!part) continue;
       const eqIdx = part.indexOf('=');
       const rawKey = eqIdx >= 0 ? part.slice(0, eqIdx) : part;
       const rawVal = eqIdx >= 0 ? part.slice(eqIdx + 1) : '';
-      const key = decodeURIComponent(rawKey).toLowerCase();
+      const name = decodeURIComponent(rawKey);
+      const key = name.toLowerCase();
       const val = decodeURIComponent(rawVal);
       if (key === 'seed') {
         const parsed = Number.parseInt(val, 10);
         if (Number.isFinite(parsed)) {
           result.seed = parsed;
         }
-      } else if (key === 'route' && val) {
+      } else if (key === 'route') {
+        if (!val) continue;
         result.route = val;
         result.page = val;
-      } else if (key === 'page' && val) {
+      } else if (key === 'page') {
+        if (!val) continue;
         result.page = val;
         if (!result.route) {
           result.route = val;
         }
       } else if (key === 'chrome') {
         result.showChrome = val !== '0' && val.toLowerCase() !== 'false';
-      } else if (key === 'popup' && val) {
-        result.popup = val;
-      } else if (clothId === 'playground' && key === 'theme' && val) {
-        result.theme = val;
-      } else if (clothId === 'playground' && key === 'chaos') {
-        result.chaos = val === '1';
+      } else if (key === 'popup') {
+        if (val) result.popup = val;
+      } else if (name) {
+        // Preserve custom key spelling and treat even "__proto__" as inert data.
+        (result.params ??= Object.create(null))[name] = val;
       }
     }
+    return result;
+  } catch {
+    // Malformed percent escapes in a system intent must not crash a running cloth.
+    return null;
   }
-  return result;
 }

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Key } from '../components/Key';
 import { clamp, spring } from '../engine/motion';
+import { useSurface } from '../engine/surface';
 import { center, heavy, mono, palette, row, type Theme } from '../theme';
 import type { ToyProps } from '../types';
 import { cols, distance, freshPads, keys, padAt, padModes, pressPad, rows, sweep } from './padsModel';
@@ -55,28 +56,29 @@ const Keycap = memo(function Keycap({
   theme: Theme;
 }) {
   const [travel] = useState(() => new Animated.Value(0));
+  const sunken = bubble && !lit;
+  const pressed = held && !sunken;
   const engaged = useRef(false);
   useEffect(() => {
-    if (!engaged.current && !held) return;
-    engaged.current = held;
+    if (!engaged.current && !pressed) return;
+    engaged.current = pressed;
     const motion = Animated.spring(travel, {
       ...spring,
-      toValue: held ? 1 : 0,
-      stiffness: held ? 780 : 310,
-      damping: held ? 37 : 13,
+      toValue: pressed ? 1 : 0,
+      stiffness: pressed ? 780 : 310,
+      damping: pressed ? 37 : 13,
     });
     motion.start();
     return () => motion.stop();
-  }, [travel, held]);
+  }, [travel, pressed]);
 
   const radius = bubble ? 50 : 14;
-  const sunken = bubble && !lit;
   const transform = useMemo(
     () => [
-      { translateY: travel.interpolate({ inputRange: [0, 1], outputRange: [0, sunken ? 0 : 5] }) },
+      { translateY: travel.interpolate({ inputRange: [0, 1], outputRange: [0, 5] }) },
       { scale: travel.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
     ],
-    [travel, sunken],
+    [travel],
   );
   const face = lit ? tint : sunken ? '#161622' : '#434354';
   const dot = lit ? t.ink : tint;
@@ -94,7 +96,7 @@ const Keycap = memo(function Keycap({
                 backgroundColor: face,
                 borderRadius: radius,
                 overflow: 'hidden',
-                transform,
+                transform: sunken ? undefined : transform,
               },
             ]}
           >
@@ -183,29 +185,31 @@ const Scope = memo(function Scope({
   );
 });
 
-export function Pads({ seed, theme: t, width, height }: ToyProps) {
+export function Pads({ seed, theme: t, height }: ToyProps) {
   const [pads, setPads] = useState(() => freshPads(seed));
   const [held, setHeld] = useState(-1);
-  const [note, setNote] = useState(0);
+  const [note, setNote] = useState<number | null>(null);
   const [column, setColumn] = useState(0);
   const [clock] = useState(() => new Animated.Value(0));
   const stroke = useRef({ last: -1, seen: new Set<number>() });
   const colors = useMemo(() => palette(t), [t]);
   const meter = clamp(height * 0.16, 57, 106);
-  const w = width - 18,
-    h = height - meter - 48 - 10 - 12;
+  const surface = useSurface();
   const bubble = pads.mode === '泡泡',
     scan = pads.mode === '扫频';
   const empty = !pads.lights.length;
   const waves = useMemo(() => makeWaves(clock), [clock]);
-  const origin = scan ? column + Math.floor(rows / 2) * cols : note;
+  const origin = note ?? (scan ? column + Math.floor(rows / 2) * cols : 0);
   const ripple = useMemo(() => ({ origin, waves }), [origin, waves]);
   const count =
     pads.mode === '瞬亮' ? pads.strikes : bubble ? keys.length - pads.lights.length : pads.lights.length;
 
   useEffect(() => {
     if (!scan) return;
-    const timer = setInterval(() => setColumn((c) => (c + 1) % cols), 260);
+    const timer = setInterval(() => {
+      setNote(null);
+      setColumn((c) => (c + 1) % cols);
+    }, 260);
     return () => clearInterval(timer);
   }, [scan]);
 
@@ -229,15 +233,18 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
   }, [clock, pads.strikes, scan, column]);
 
   function touch({ nativeEvent: e }: GestureResponderEvent) {
-    const id = padAt(e.locationX, e.locationY, w, h);
+    if (!surface.ready) return;
+    const id = padAt(e.locationX, e.locationY, surface.width, surface.height);
     const current = stroke.current;
     if (id === current.last) return;
-    const struck = sweep(current.last, id).filter((i) => !current.seen.has(i));
+    const struck = sweep(current.last, id).filter(
+      (i) => !current.seen.has(i) && (!bubble || pads.lights.includes(i)),
+    );
     current.last = id;
     setHeld(id);
     if (!struck.length) return;
     struck.forEach((i) => current.seen.add(i));
-    setNote(id);
+    setNote(struck[struck.length - 1]);
     setPads((state) => struck.reduce(pressPad, state));
   }
 
@@ -248,7 +255,15 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
 
   return (
     <View style={{ flex: 1, gap: 10 }}>
-      <View style={{ flex: 1, backgroundColor: t.dark, borderRadius: 28, paddingHorizontal: 9 }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: t.dark,
+          borderRadius: 28,
+          paddingHorizontal: 9,
+          paddingBottom: 12,
+        }}
+      >
         <View style={[row, { height: meter, gap: 12, padding: 10 }]}>
           <View>
             <Text style={[mono, { fontSize: 25, color: t.paper }]}>{String(count).padStart(2, '0')}</Text>
@@ -256,14 +271,14 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
               {bubble ? '第' + (pads.rounds + 1) + ' 盘' : pads.mode === '瞬亮' ? '敲击' : '已亮'}
             </Text>
           </View>
-          <Scope clock={clock} note={scan ? column * 3 : note} colors={colors} />
+          <Scope clock={clock} note={note ?? (scan ? column * 3 : 0)} colors={colors} />
           <Pressable
             accessibilityRole="button"
             onPress={() => {
               release();
               setPads(bubble ? freshPads(seed, pads.mode) : { ...pads, lights: [], strikes: 0 });
               clock.setValue(0);
-              setNote(0);
+              setNote(null);
             }}
             style={({ pressed }) => [
               center,
@@ -274,7 +289,8 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
           </Pressable>
         </View>
         <View
-          style={{ width: w, height: h }}
+          style={{ flex: 1 }}
+          onLayout={surface.onLayout}
           onStartShouldSetResponder={() => true}
           onResponderGrant={touch}
           onResponderMove={touch}
@@ -308,7 +324,7 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
             onPress={() => {
               if (mode === pads.mode) return;
               release();
-              setNote(0);
+              setNote(null);
               setColumn(0);
               clock.setValue(0);
               setPads(freshPads(seed, mode));

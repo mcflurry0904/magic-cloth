@@ -117,6 +117,13 @@ const Burst = memo(function Burst({
 
 export const BurstLayer = forwardRef<BurstHandle, Props>(function BurstLayer(props, ref) {
   const next = useRef(0);
+  const layer = useRef<React.ComponentRef<typeof View>>(null);
+  const origin = useRef<{ x: number; y: number } | null>(null);
+  function measureOrigin() {
+    layer.current?.measure((_x, _y, _width, _height, pageX, pageY) => {
+      origin.current = { x: pageX, y: pageY };
+    });
+  }
   const [pool, setPool] = useState<Hit[]>([]);
   const retire = useCallback((serial: number) => {
     setPool((current) => current.filter((hit) => hit.serial !== serial));
@@ -125,11 +132,12 @@ export const BurstLayer = forwardRef<BurstHandle, Props>(function BurstLayer(pro
     ref,
     () => ({
       fire(x, y, power = 1) {
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        const offset = origin.current;
+        if (!offset || !Number.isFinite(x) || !Number.isFinite(y)) return;
         const hit = {
           serial: next.current++,
-          x,
-          y,
+          x: x - offset.x,
+          y: y - offset.y,
           power: Number.isFinite(power) ? Math.max(0.5, Math.min(2, power)) : 1,
         };
         setPool((current) => [...current.slice(-2), hit]);
@@ -138,7 +146,13 @@ export const BurstLayer = forwardRef<BurstHandle, Props>(function BurstLayer(pro
     [],
   );
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+    <View
+      ref={layer}
+      collapsable={false}
+      onLayout={measureOrigin}
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+    >
       {pool.map((hit) => (
         <Burst key={hit.serial} {...props} hit={hit} retire={retire} />
       ))}

@@ -57,3 +57,109 @@ export const Platform = {
   OS: 'android',
   select: <T>(map: { android?: T; default?: T }): T | undefined => map.android ?? map.default,
 };
+
+export const BackHandler = { addEventListener: () => ({ remove() {} }) };
+
+const linear = (n: number) => n;
+export const Easing = { linear, cubic: linear, quad: linear, in: () => linear, out: () => linear };
+
+type Done = (result: { finished: boolean }) => void;
+type Point = { x: number; y: number };
+
+// Controllable endpoints for interruption and cleanup tests. No simulated frames.
+class Scalar {
+  animation?: { stop(): void };
+  constructor(private value: number) {}
+  __getValue() {
+    return this.value;
+  }
+  setValue(n: number) {
+    this.animation?.stop();
+    this.value = n;
+  }
+  stopAnimation(callback?: (n: number) => void) {
+    this.animation?.stop();
+    callback?.(this.value);
+  }
+  interpolate(config: object) {
+    return { parent: this, ...config };
+  }
+}
+
+class Pair {
+  x: Scalar;
+  y: Scalar;
+  animation?: { stop(): void };
+  constructor({ x, y }: Point = { x: 0, y: 0 }) {
+    this.x = new Scalar(x);
+    this.y = new Scalar(y);
+  }
+  __getValue() {
+    return { x: this.x.__getValue(), y: this.y.__getValue() };
+  }
+  setValue({ x, y }: Point) {
+    this.animation?.stop();
+    this.x.setValue(x);
+    this.y.setValue(y);
+  }
+  stopAnimation(callback?: (p: Point) => void) {
+    this.animation?.stop();
+    callback?.(this.__getValue());
+  }
+  getTranslateTransform() {
+    return [{ translateX: this.x }, { translateY: this.y }];
+  }
+}
+
+function animate(value: Scalar | Pair, options: { toValue: number | Point; duration?: number }) {
+  let timer: ReturnType<typeof setTimeout>;
+  let done: Done | undefined;
+  function finish(finished: boolean) {
+    if (value.animation !== animation) return;
+    clearTimeout(timer);
+    value.animation = undefined;
+    if (finished) {
+      if (value instanceof Scalar) value.setValue(options.toValue as number);
+      else value.setValue(options.toValue as Point);
+    }
+    done?.({ finished });
+  }
+  const animation = {
+    start(callback?: Done) {
+      value.stopAnimation();
+      value.animation = animation;
+      done = callback;
+      timer = setTimeout(() => finish(true), options.duration ?? 300);
+    },
+    stop() {
+      finish(false);
+    },
+  };
+  return animation;
+}
+
+export const Animated = {
+  View,
+  Text,
+  Value: Scalar,
+  ValueXY: Pair,
+  timing: animate,
+  spring: animate,
+  parallel(children: ReturnType<typeof animate>[]) {
+    return {
+      start(done?: Done) {
+        let remaining = children.length;
+        let success = true;
+        children.forEach((child) =>
+          child.start(({ finished }) => {
+            success &&= finished;
+            if (--remaining === 0) done?.({ finished: success });
+          }),
+        );
+      },
+      stop() {
+        children.forEach((child) => child.stop());
+      },
+    };
+  },
+};

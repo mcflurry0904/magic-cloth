@@ -112,13 +112,13 @@ function Board({ state, side, theme: t }: { state: GridState; side: number; them
   }, [progress, animation]);
 
   const gap = side * 0.022,
-    step = (side - gap * 2) / 4,
+    step = (side - gap) / 4,
     size = step - gap;
   const x = (i: number) => (i % 4) * step;
   const y = (i: number) => Math.floor(i / 4) * step;
   const place = (i: number) => ({
     position: 'absolute' as const,
-    left: gap * 1.5 + x(i),
+    left: gap + x(i),
     top: gap + y(i),
   });
   const travel = (delta: number) =>
@@ -208,7 +208,7 @@ export function Grid2048({ seed, width, height, theme: t }: ToyProps) {
   const header = Math.min(height * 0.16, 104);
   const button = clamp(height * 0.095, 44, 64);
   const meter = clamp(height * 0.12, 54, 80);
-  const side = Math.min(width, height - header - meter - button - 18);
+  const side = Math.max(1, Math.min(width, height - header - meter - button - 18));
   return (
     <View style={{ flex: 1, justifyContent: 'space-between' }}>
       <View style={{ backgroundColor: t.dark, borderRadius: 28, alignItems: 'center' }}>

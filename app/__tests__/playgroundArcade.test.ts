@@ -89,6 +89,18 @@ function run(s: Arcade, ticks: number) {
 }
 
 describe('chase arcade', () => {
+  it('forks a repeatable field sequence for each rematch and keeps round zero intact', () => {
+    const start = freshRound(42);
+    const rematch = freshRound(42, 250, 1);
+    expect(rematch).toMatchObject({ round: 1, best: 250, points: 0, wave: 0, left: roundTicks });
+    expect(rematch.field).not.toEqual(start.field);
+    expect(rematch.field).not.toEqual(freshRound(42, 250, 2).field);
+    const play = (s: Arcade) => run(hit(s, index(s, 'mint')), 24);
+    expect(play(rematch)).toEqual(play(freshRound(42, 250, 1)));
+    expect(play(rematch).field).not.toEqual(play(start).field);
+    expect(freshRound(42, 0, 0)).toEqual(start);
+  });
+
   it('waits for a positive hit, then replaces the field deterministically', () => {
     const initial = freshRound(42);
     expect(run(initial, 1000)).toBe(initial);

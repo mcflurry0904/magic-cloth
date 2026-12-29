@@ -7,6 +7,7 @@ export const roundTicks = 30 * ticksPerSecond;
 export const comboTicks = 18;
 export interface Arcade {
   seed: number;
+  round: number;
   wave: number;
   age: number;
   active: boolean;
@@ -28,9 +29,12 @@ function spawn(seed: number, wave: number, avoid = -1): Arcade['field'] {
   return field;
 }
 
-export function freshRound(seed: number, best = 0): Arcade {
+export function freshRound(seed: number, best = 0, round = 0): Arcade {
+  // Keep the original opening field on reset. Rematches fork from the cartridge seed.
+  const roundSeed = round === 0 ? seed : createSeededRng(seed).fork(round).seed;
   return {
-    seed,
+    seed: roundSeed,
+    round,
     wave: 0,
     age: 0,
     active: false,
@@ -40,7 +44,7 @@ export function freshRound(seed: number, best = 0): Arcade {
     combo: 0,
     fuse: 0,
     armed: false,
-    field: spawn(seed, 0),
+    field: spawn(roundSeed, 0),
     response: null,
   };
 }

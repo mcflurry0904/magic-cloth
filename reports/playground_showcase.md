@@ -19,7 +19,57 @@
 
 可附加 `&theme=studio`、`&theme=pool` 或 `&theme=plum`。捣蛋默认关闭，使用 `&chaos=1` 或顶部拨钮打开。捣蛋卡片复用 void-kit，按触摸次数触发，右上角 × 和下方按钮都能关掉。所有分数和作品只存在内存中。画坊为保证连续涂画的响应速度，保留最近 24 笔，累计最多 360 个采样点，长笔画会抽稀。
 
-## 镜头验收
+## main 复验 · 交互中断与恢复
+
+这一版按玩具的实际可用区域定位触点。画坊、灯阵、花火镜、海报和弹珠台都用自身的布局尺寸计算坐标。数字熔炉四边留出相同的间距。粒子从松手点绽开，底座控制条和安全区引起的位置偏移由粒子层自己测量。
+
+| 场景 | 复验动作与预期 |
+| --- | --- |
+| 画坊 | 按住 800 ms 再快甩。墨团按总时长变大，起笔宽度按最近一次采样计算。第 25 笔挤掉第一笔时，其余笔画沿用原编号。 |
+| 灯阵 | 扫频中扫过键盘，波纹跟随刚触及的键，下一拍回到扫描列。按住已破的泡泡，空坑保持原大小。 |
+| 追光 | 命中即换靶，手指抬起仍算一次操作。捣蛋卡挡住游戏时，计时和目标一起冻结。再来一局保留纪录、换一套目标，复位则回到种子 42 的初始局。 |
+| 海报 | 一次右滑后连点五次。每次打断都结算上一张，六次投票恰好翻完一圈。 |
+| 机关 | 弹珠停稳后保留落点，调整任何机关才回到发射口，发射计数不变。横穿旋钮中心时暂时脱开，离开中心后重新跟手。 |
+| 花火 | 余转时再落指，从屏幕上当前角度继续。切换花瓣、羽片或珍珠，现有花轮和后续落笔统一变形。 |
+
+底座保留 `seed`、`route`、`page`、`chrome`、`popup` 的语义，将其他查询字段按字符串传给卡带。只有玩具盒解释 `theme` 和 `chaos`。从大厅选玩具不消耗捣蛋步数。
+
+### 实测发现与回归证据
+
+第一次跑新增的追光场景时，第四次触摸后还没显示弹窗，下一次本应关闭弹窗的点击反而把它打开，导致停表、重开和复位检查失败。[首次记录](../workspace/runs/playground/review-initial/capture.json) 保留了这次异常。由于按下就会换靶，命中的图案可能在松手前被卸载。改为让常驻格位独占触摸，复验时特意按住金星跨过换靶，画面显示 [HOLD 513ms 和 +30](../workspace/runs/playground/review/screens/whack-hold.png)。
+
+第四次操作后，间隔 2.4 秒拍摄的 [第一帧](../workspace/runs/playground/review/screens/whack-paused.png) 和 [第二帧](../workspace/runs/playground/review/screens/whack-covered.png) 的 PNG 哈希完全相同，时钟停在 28 秒。关闭后从 [27 秒](../workspace/runs/playground/review/screens/whack-closed.png) 继续到 [25 秒](../workspace/runs/playground/review/screens/whack-resumed.png)。自然超时后再开局保留最高分 30，金星从第二行移到第三行，点复位恢复初始布局且纪录归零。
+
+| 弹窗停表 | 再来一局 | 顶部复位 |
+| --- | --- | --- |
+| [![停表](../workspace/runs/playground/review/preview/whack-paused.png)](../workspace/runs/playground/review/screens/whack-paused.png) | [![重开](../workspace/runs/playground/review/preview/whack-rematch.png)](../workspace/runs/playground/review/screens/whack-rematch.png) | [![复位](../workspace/runs/playground/review/preview/whack-reset.png)](../workspace/runs/playground/review/screens/whack-reset.png) |
+
+| 弹珠停稳 | 调参归位 | 六次投票 |
+| --- | --- | --- |
+| [![停稳](../workspace/runs/playground/review/preview/fidget-still.png)](../workspace/runs/playground/review/screens/fidget-still.png) | [![归位](../workspace/runs/playground/review/preview/fidget-dock.png)](../workspace/runs/playground/review/screens/fidget-dock.png) | [![连投](../workspace/runs/playground/review/preview/cards-wrap.png)](../workspace/runs/playground/review/screens/cards-wrap.png) |
+
+弹珠停稳后拨回正向，球回到左侧虚线起点，弹射 01 和击中 06 均保留。海报一圈后回到太阳花，略过、珍藏和喜欢各 02 票。
+
+### 本轮设备数据
+
+在 `magic_cloth_api35` 上安装最新包，按首发同一口径测量主体差异。8 个路由全部冷启动成功并通过局部画面断言。7 个玩具复位差异最大 0.012%，低于 0.25% 上限。9 项加测及莓果主题捣蛋弹窗开关全部通过。logcat 中 FATAL EXCEPTION、Fatal signal、RedBox、VoidNetworkBlockedError、应用 ANR、ReactNativeJS 错误均为 0。模拟器退出后进程残留为 0。
+
+| 路由 | 冷启动 | 触控差异 | 复位差异 | 原始 PNG |
+| --- | ---: | ---: | ---: | --- |
+| hub | 1220 ms | 62.111% | 换色进画坊 | [初始](../workspace/runs/playground/review/screens/hub.png) · [触控后](../workspace/runs/playground/review/screens/hub-after.png) |
+| canvas | 1215 ms | 32.64% | 0% | [初始](../workspace/runs/playground/review/screens/canvas.png) · [触控后](../workspace/runs/playground/review/screens/canvas-after.png) |
+| pads | 998 ms | 27.086% | 0.012% | [初始](../workspace/runs/playground/review/screens/pads.png) · [触控后](../workspace/runs/playground/review/screens/pads-after.png) |
+| whack | 929 ms | 16.533% | 0% | [初始](../workspace/runs/playground/review/screens/whack.png) · [触控后](../workspace/runs/playground/review/screens/whack-after.png) |
+| cards | 801 ms | 64.982% | 0% | [初始](../workspace/runs/playground/review/screens/cards.png) · [触控后](../workspace/runs/playground/review/screens/cards-after.png) |
+| grid2048 | 910 ms | 30.304% | 0% | [初始](../workspace/runs/playground/review/screens/grid2048.png) · [触控后](../workspace/runs/playground/review/screens/grid2048-after.png) |
+| fidget | 1028 ms | 12.228% | 0% | [初始](../workspace/runs/playground/review/screens/fidget.png) · [触控后](../workspace/runs/playground/review/screens/fidget-after.png) |
+| bloom | 808 ms | 31.52% | 0% | [初始](../workspace/runs/playground/review/screens/bloom.png) · [触控后](../workspace/runs/playground/review/screens/bloom-after.png) |
+
+### 最新离线包
+
+[自包含 x86_64 Release](../workspace/builds/magic-cloth-x86_64.apk) 共 25,122,160 字节。SHA-256 为 `04E512173D5E14DA0EF0FDA2824D16E17DAB17678E9A8E7F48B284ED8CEEB807`。[增量构建](../workspace/runs/playground/review/build.json) 用时 86.48 秒，Gradle 410 项中执行 21 项。aapt 核实仅 x86_64，权限无 INTERNET。Ruff、18 项 Pytest、48 文件红线扫描、TSC、13 套 100 项 Jest 全部通过，较首发新增 32 项 Jest，API 调用增量为 0。
+
+## 首发镜头验收
 
 固定种子 42，关闭 Host 胶囊。每个路由先 `am force-stop`，再经系统 VIEW Intent 打开，核对包名、Activity、`LaunchState: COLD` 和进程。冷启动列取 `am start -W` 的 TotalTime，不含启动模拟器和截图等待。
 
@@ -73,9 +123,9 @@
 | --- | --- |
 | [![二稿](../workspace/runs/playground/second/preview/bloom-after.png)](../workspace/runs/playground/second/screens/bloom-after.png) | [![定稿](../workspace/runs/playground/replay/preview/bloom-after.png)](../workspace/runs/playground/replay/screens/bloom-after.png) |
 
-## 定稿包与日志
+## 首发包与日志
 
-- 本地 [x86_64 Release APK](../workspace/builds/magic-cloth-x86_64.apk) 共 25,118,228 字节，SHA-256 为 `95F24E9DD1A3C26A31494379D6AE29CF84A0965CDE171412063CD8BAAC03F6EE`。Windows 离线增量编译 216.64 秒，Gradle 410 项中 389 项已是最新。aapt 只列出 x86_64，权限清单不含 INTERNET。见 [构建记录](../workspace/runs/playground/final/build.json)。
+- 首发 x86_64 Release 共 25,118,228 字节，SHA-256 为 `95F24E9DD1A3C26A31494379D6AE29CF84A0965CDE171412063CD8BAAC03F6EE`。Windows 离线增量编译 216.64 秒，Gradle 410 项中 389 项已是最新。aapt 只列出 x86_64，权限清单不含 INTERNET。见 [构建记录](../workspace/runs/playground/final/build.json)。
 - 没有增加原生依赖。旧布匹与 void-kit 源码保持基线。Ruff、18 项 Pytest、47 文件红线检查、TypeScript 和 68 项 Jest 通过。API 台账保持 115 次，增量为 0。
 - 定稿首次采集的 [结果](../workspace/runs/playground/final/capture.json) 已覆盖全部页面与加测，模拟器退出后的 PowerShell 进程查询超时，导致该次脚本返回失败。改用 Windows 原生进程快照。另一次开机时 [Pixel Launcher 的系统弹窗](../workspace/runs/playground/launcher-blocked/preview/hub.png) 遮挡输入，ADB 随后中断，该次结果排除。脚本增加开机缓冲及前台窗口校验，只对系统启动器的提示选等待，应用 ANR 仍判为失败。
 - 上表采用脚本完整通过的同包复验。按路由采集 logcat，未发现 FATAL EXCEPTION、原生 Fatal signal、RedBox、VoidNetworkBlockedError、应用 ANR 或 ReactNativeJS 错误。退出后两种模拟器进程均为 0。
@@ -86,7 +136,7 @@
 
 ```powershell
 .\scripts\verify_mvp.ps1
-.\pipeline\.venv\Scripts\python.exe -u scripts\verify_playground_emulator.py --round replay
+.\pipeline\.venv\Scripts\python.exe -u scripts\verify_playground_emulator.py --round review
 ```
 
-[验收结果](../workspace/runs/playground/replay/capture.json) 和 [分路由采集的完整日志](../workspace/runs/playground/replay/logcat.txt) 与图片在同一轮次目录。脚本用 finally 收尾，并检查 emulator 和 qemu-system 进程。各轮原图和构建日志仅保存在本机，旧版本的截图需要保留的本机归档才能查看。
+[验收结果](../workspace/runs/playground/review/capture.json) 和 [分路由采集的完整日志](../workspace/runs/playground/review/logcat.txt) 与图片在同一轮次目录。`review` 在常规验收后续测换靶、停表、再开局、连投和弹珠归位。脚本用 finally 收尾，并检查 emulator 和 qemu-system 进程。各轮原图和构建日志仅保存在本机，旧版本的截图需要保留的本机归档才能查看。

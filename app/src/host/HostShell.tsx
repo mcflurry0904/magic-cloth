@@ -39,7 +39,7 @@ export function HostShell(): React.JSX.Element {
   const [initialRoute, setInitialRoute] = useState<string | undefined>(undefined);
   const [forcedPopupId, setForcedPopupId] = useState<string | undefined>(undefined);
   const [showChrome, setShowChrome] = useState<boolean>(true);
-  const [launch, setLaunch] = useState<MagicClothProps['launch']>();
+  const [params, setParams] = useState<MagicClothProps['params']>();
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
   const openCloth = useCallback(
@@ -62,11 +62,7 @@ export function HostShell(): React.JSX.Element {
       setInitialRoute(options?.route ?? options?.page);
       setForcedPopupId(options?.popup);
       setShowChrome(options?.showChrome ?? true);
-      setLaunch(clothId === 'playground' ? {
-        theme: options?.theme,
-        chaos: options?.chaos,
-        showChrome: options?.showChrome ?? true,
-      } : undefined);
+      setParams(options?.params);
       setStepCount(0);
       setResetNonce((n) => n + 1);
       setDrawerOpen(false);
@@ -133,7 +129,8 @@ export function HostShell(): React.JSX.Element {
           seed={seed}
           resetNonce={resetNonce}
           initialRoute={initialRoute}
-          {...(launch && { launch })}
+          params={params}
+          showChrome={showChrome}
           onInteractionStep={handleStep}
         />
 

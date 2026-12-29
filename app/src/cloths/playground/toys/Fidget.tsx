@@ -1,6 +1,7 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { spring } from '../engine/motion';
+import { useSurface } from '../engine/surface';
 import { center, heavy, mono, row, type Theme } from '../theme';
 import type { ToyProps } from '../types';
 import {
@@ -88,38 +89,36 @@ const Pegs = memo(function Pegs({
   );
 });
 
-// Keep the frame clock and its paints local so the mechanical parts never rerender per frame.
-function Table({
-  t,
-  width,
-  height,
-  controls,
-  serial,
-  fire,
-}: {
-  t: Theme;
-  width: number;
-  height: number;
-  controls: Settings;
-  serial: number;
-  fire: () => void;
-}) {
-  const scale = width / 100,
-    h = height / scale;
-  const [path, setPath] = useState<Ball[]>([]);
+type Status = { hits: number; lit: number; rolling: boolean; landedWith?: Settings };
+const idle: Status = { hits: 0, lit: -1, rolling: false };
+
+function useMarbles(controls: Settings, serial: number, scale: number, h: number, ready: boolean) {
+  const [status, show] = useState(idle);
+  const [track] = useState(() => Array.from({ length: 7 }, () => new Animated.ValueXY()));
   const latest = useRef(controls);
-  useEffect(() => {
+  const launched = useRef(0);
+  useLayoutEffect(() => {
     latest.current = controls;
   }, [controls]);
-  useEffect(() => {
-    if (!serial) return;
+
+  useLayoutEffect(() => {
+    if (!ready) return;
+    if (launched.current === serial) {
+      // A resize invalidates the old walls, but must never launch a second ball.
+      show(idle);
+      return;
+    }
+    launched.current = serial;
     const obstacles = posts(h);
     let ball = shoot(latest.current, h);
+    const history: Ball[] = track.map(() => ball);
+    let visible = { ...idle, rolling: true };
     let elapsed = 0,
       last = 0;
-    let history = [ball];
+    const move = (p: Ball, i: number) => track[i].setValue({ x: p.x * scale, y: p.y * scale });
+    history.forEach(move);
+    show(visible);
     let handle = requestAnimationFrame(tick);
-    setPath(history);
     function tick(time: number) {
       elapsed += last ? Math.min(0.065, (time - last) / 1000) : STEP;
       last = time;
@@ -127,31 +126,140 @@ function Table({
         ball = integrate(ball, latest.current, h, obstacles);
         elapsed -= STEP;
       }
-      history = ball.rolling ? [ball, ...history.slice(0, 6)] : [ball];
-      setPath(history);
+      history.pop();
+      history.unshift(ball);
+      history.forEach(move);
+
+      // Motion only touches Animated values. React paints discrete score and light changes.
+      const lit = ball.rolling && ball.age - ball.timeHit < 0.14 ? ball.lastHit : -1;
+      if (ball.hits !== visible.hits || lit !== visible.lit || !ball.rolling) {
+        visible = {
+          hits: ball.hits,
+          lit,
+          rolling: ball.rolling,
+          landedWith: ball.rolling ? undefined : latest.current,
+        };
+        show(visible);
+      }
       if (ball.rolling) handle = requestAnimationFrame(tick);
     }
     return () => cancelAnimationFrame(handle);
-  }, [serial, h]);
-  const origin = shoot(controls, h, false);
-  const ball = path[0] ?? origin;
-  const lit = ball.age - ball.timeHit < 0.14 ? ball.lastHit : -1;
-  const guide = shoot(controls, h);
-  const trace = Array.from({ length: 7 }, (_, i) => {
-    const time = (i + 1) * 0.024;
-    return {
-      x: origin.x + guide.vx * time,
-      y: origin.y + guide.vy * time + (controls.gravity ? 0.5 * 227 * time * time : 0),
-    };
-  });
+  }, [serial, h, scale, ready, track]);
+
+  // Hold the final position until the next adjustment. Then one launch vector
+  // places both the marble and its guide, without touching the shot counter.
+  const aim = ready && !status.rolling && status.landedWith !== controls ? shoot(controls, h) : null;
+  return { ...status, track, aim };
+}
+
+const Marbles = memo(function Marbles({
+  t,
+  track,
+  rolling,
+  aim,
+  gravity,
+  scale,
+}: {
+  t: Theme;
+  track: Animated.ValueXY[];
+  rolling: boolean;
+  aim: Ball | null;
+  gravity: boolean;
+  scale: number;
+}) {
+  const r = radius * scale;
+  const bead = {
+    position: 'absolute',
+    left: -r,
+    top: -r,
+    width: 2 * r,
+    height: 2 * r,
+    borderRadius: r,
+    backgroundColor: t.yellow,
+  } as const;
+  return (
+    <>
+      {aim &&
+        Array.from({ length: 7 }, (_, i) => {
+          const time = (i + 1) * 0.024;
+          const x = aim.x + aim.vx * time;
+          const y = aim.y + aim.vy * time + (gravity ? 0.5 * 227 * time * time : 0);
+          return (
+            <View
+              key={i}
+              style={{
+                position: 'absolute',
+                left: x * scale - 2.5,
+                top: y * scale - 2.5,
+                backgroundColor: t.paper,
+                width: 5,
+                height: 5,
+                borderRadius: 3,
+                opacity: 0.9 - i * 0.08,
+              }}
+            />
+          );
+        })}
+      {rolling &&
+        track.slice(1).map(({ x, y }, i) => (
+          <Animated.View
+            key={i}
+            style={{
+              ...bead,
+              opacity: 0.56 - i * 0.08,
+              transform: [{ translateX: x }, { translateY: y }, { scale: 0.85 - i * 0.1 }],
+            }}
+          />
+        ))}
+      <Animated.View
+        style={{
+          ...bead,
+          borderBottomWidth: 3,
+          borderColor: '#00000025',
+          transform: [
+            { translateX: aim ? aim.x * scale : track[0].x },
+            { translateY: aim ? aim.y * scale : track[0].y },
+          ],
+        }}
+      >
+        <View
+          style={{
+            position: 'absolute',
+            left: '22%',
+            top: '17%',
+            width: '36%',
+            height: '36%',
+            borderRadius: 9,
+            backgroundColor: t.paper,
+          }}
+        />
+      </Animated.View>
+    </>
+  );
+});
+
+function Table({
+  t,
+  controls,
+  serial,
+  fire,
+}: {
+  t: Theme;
+  controls: Settings;
+  serial: number;
+  fire: () => void;
+}) {
+  const { width, height, onLayout, ready } = useSurface();
+  const scale = width / 100;
+  const h = height / scale;
+  const { track, hits, lit, rolling, aim } = useMarbles(controls, serial, scale, h, ready);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="弹射台"
       onPress={fire}
       style={{
-        width: width + 20,
-        height: height + 51,
+        flex: 1,
         backgroundColor: t.dark,
         padding: 10,
         paddingTop: 0,
@@ -174,9 +282,12 @@ function Table({
             />
           ))}
         </View>
-        <Text style={[mono, { color: t.mint, fontSize: 15 }]}>击中 {digits(ball.hits)}</Text>
+        <Text style={[mono, { color: t.mint, fontSize: 15 }]}>击中 {digits(hits)}</Text>
       </View>
-      <View style={{ width, height, borderRadius: 17, overflow: 'hidden', backgroundColor: t.ink }}>
+      <View
+        onLayout={onLayout}
+        style={{ flex: 1, borderRadius: 17, overflow: 'hidden', backgroundColor: t.ink }}
+      >
         <View
           style={{
             position: 'absolute',
@@ -187,64 +298,10 @@ function Table({
             borderRadius: 17,
           }}
         />
-        <Pegs t={t} height={h} scale={scale} lit={lit} />
-        {!ball.rolling &&
-          trace.map(({ x, y }, i) => (
-            <View
-              key={'guide' + i}
-              style={{
-                position: 'absolute',
-                left: x * scale - 2,
-                top: y * scale - 2,
-                backgroundColor: t.paper,
-                width: 5,
-                height: 5,
-                borderRadius: 3,
-                opacity: 0.9 - i * 0.08,
-              }}
-            />
-          ))}
-        {path.slice(1).map(({ x, y }, i) => (
-          <View
-            key={i}
-            style={{
-              position: 'absolute',
-              left: (x - radius) * scale,
-              top: (y - radius) * scale,
-              width: radius * scale * 2,
-              height: radius * scale * 2,
-              borderRadius: 30,
-              backgroundColor: t.yellow,
-              opacity: 0.56 - i * 0.08,
-              transform: [{ scale: 0.85 - i * 0.1 }],
-            }}
-          />
-        ))}
-        <View
-          style={{
-            position: 'absolute',
-            left: (ball.x - radius) * scale,
-            top: (ball.y - radius) * scale,
-            width: radius * scale * 2,
-            height: radius * scale * 2,
-            borderRadius: 30,
-            backgroundColor: t.yellow,
-            borderBottomWidth: 3,
-            borderColor: '#00000025',
-          }}
-        >
-          <View
-            style={{
-              position: 'absolute',
-              left: '22%',
-              top: '17%',
-              width: '36%',
-              height: '36%',
-              borderRadius: 9,
-              backgroundColor: t.paper,
-            }}
-          />
-        </View>
+        {ready && <Pegs t={t} height={h} scale={scale} lit={lit} />}
+        {ready && (
+          <Marbles t={t} track={track} rolling={rolling} aim={aim} gravity={controls.gravity} scale={scale} />
+        )}
       </View>
     </Pressable>
   );
@@ -353,10 +410,13 @@ function Wheel({
   angle: number;
   change: (angle: number) => void;
 }) {
-  const grip = useRef<{ angle: number; rad: number } | null>(null);
+  const grip = useRef<{ angle: number; rad: number | null } | null>(null);
   const half = diameter / 2;
-  const read = ({ nativeEvent: { locationX, locationY } }: GestureResponderEvent) =>
-    Math.atan2(locationY - half, locationX - half);
+  function read({ nativeEvent: { locationX, locationY } }: GestureResponderEvent) {
+    const x = locationX - half,
+      y = locationY - half;
+    return Math.hypot(x, y) < diameter * 0.14 ? null : Math.atan2(y, x);
+  }
   const tickMarks = useMemo(
     () =>
       Array.from({ length: 29 }, (_, i) => (
@@ -398,6 +458,11 @@ function Wheel({
       onResponderMove={(e) => {
         if (!grip.current) return;
         const rad = read(e);
+        // Re-anchor on exit: crossing the hub is not a half turn.
+        if (rad === null || grip.current.rad === null) {
+          grip.current.rad = rad;
+          return;
+        }
         const next = turn(grip.current.angle, grip.current.rad, rad);
         grip.current = { angle: next, rad };
         change(next);
@@ -513,10 +578,9 @@ export function Fidget({ theme: t, width, height }: ToyProps) {
     lane = (width - gap) / 2;
   const controls = Math.min(height * 0.39, lane * 1.35);
   const bar = Math.min(height * 0.2, width * 0.315);
-  const mat = height - controls - bar - 2 * gap;
   return (
     <View style={{ flex: 1, gap }}>
-      <Table t={t} controls={settings} serial={serial} fire={fire} width={width - 20} height={mat - 51} />
+      <Table t={t} controls={settings} serial={serial} fire={fire} />
       <View style={[row, { gap }]}>
         {levers.map(([key, label], i) => (
           <Lever
@@ -540,7 +604,7 @@ export function Fidget({ theme: t, width, height }: ToyProps) {
         >
           <Wheel
             t={t}
-            diameter={Math.min(lane - 18, controls - 42)}
+            diameter={Math.max(1, Math.min(lane - 18, controls - 42))}
             angle={settings.angle}
             change={(angle) => update((s) => ({ ...s, angle }))}
           />

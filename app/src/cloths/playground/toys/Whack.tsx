@@ -217,6 +217,8 @@ const Field = memo(function Field({
         return (
           <Pressable
             key={i}
+            // The gem can disappear on press-in. Keep touch-up on its persistent socket.
+            pointerEvents="box-only"
             accessibilityRole="button"
             accessibilityLabel={
               kind ? { mint: '笑脸', trap: '红叉', gold: '金星', bolt: '双击' }[kind] : '空位'
@@ -275,22 +277,23 @@ const Field = memo(function Field({
   );
 });
 
-export function Whack({ seed, theme: t, height, width }: ToyProps) {
+export function Whack({ seed, theme: t, height, width, paused }: ToyProps) {
   const [game, setGame] = useState(() => ({ ...freshRound(seed), delta: 0 }));
   const { active, points, best, left, combo, fuse, field, wave, armed, response, delta } = game;
   const strike = React.useCallback((index: number) => {
+    if (paused) return;
     setGame((previous) => {
       const next = hit(previous, index);
       return { ...next, delta: next.points - previous.points };
     });
-  }, []);
+  }, [paused]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || paused) return;
     const timer = setInterval(() => {
       setGame((s) => ({ ...tick(s), delta: s.delta }));
     }, 1000 / ticksPerSecond);
     return () => clearInterval(timer);
-  }, [active]);
+  }, [active, paused]);
   const top = clamp(height * 0.155, 72, 100);
   const bottom = clamp(height * 0.09, 40, 58);
   const size = Math.min((width - 26) / 3, (height - top - bottom - 58) / 4) * 0.91;
@@ -301,14 +304,17 @@ export function Whack({ seed, theme: t, height, width }: ToyProps) {
       >
         <View style={{ flex: 1 }}>
           <View style={[row, { gap: 8 }]}>
-            <Text style={[heavy, { fontSize: 13, color: t.ink }]}>得分</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[heavy, { fontSize: 13, color: t.ink }]}>
+              得分
+            </Text>
             {delta !== 0 && (
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 style={[
                   mono,
                   {
-                    position: 'absolute',
-                    left: 35,
+                    flexShrink: 1,
                     width: 54,
                     fontSize: 15,
                     textAlign: 'center',
@@ -382,7 +388,7 @@ export function Whack({ seed, theme: t, height, width }: ToyProps) {
             </Text>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setGame({ ...freshRound(seed, best), delta: 0 })}
+              onPress={() => setGame({ ...freshRound(seed, best, game.round + 1), delta: 0 })}
               style={({ pressed }) => [
                 center,
                 { width: 165, height: 54, backgroundColor: pressed ? t.paper : t.mint, borderRadius: 27 },

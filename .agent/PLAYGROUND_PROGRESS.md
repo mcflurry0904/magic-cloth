@@ -33,3 +33,18 @@ verify_mvp 通过，Ruff、18/18 Pytest、47 个布匹文件零违规、TSC 及 
 最终 verify_mvp.ps1 五关通过。Ruff 通过，Pytest 18/18，红线扫描 47 文件零违规，tsc --noEmit 通过，Jest 10 套 68/68（基线 21 项，新增 47 项）。API 增量 0，115 次历史计数和台账 SHA-256 均与起点一致。aapt 再次核实最终副本只有 x86_64 且不含 INTERNET。README 增补独立实拍入口。
 
 基线对比确认 AGENT.md、三个旧布匹与原测试、void-kit、依赖、应用清单配置及 verify_mvp.ps1 均未改动。新增和修改共 36 个文本文件，无大文件或二进制。已将本次构建的原生目录归档到 workspace/runs/playground/android-build，app/android 不再存在。自动审批拒绝递归删除格式工具，改为保留在忽略目录 workspace/tools/prettier-3.8.1，并用它复核了新增代码格式。验收图和日志在 workspace/runs/playground/replay，无残留模拟器进程。
+
+## 2026-12-29 · main 代码审查与回归
+
+开始时已在干净的 `main@42fef64`，包含 `feat/magic-cloth-playground@844cdd0` 的全部提交。直接在 main 修复，未切分支。以下为首发之后的变动。
+
+- 底座只解释五个标准字段，其余字符串通过可选 params 传递。所有卡带都可读 showChrome。旧链接无额外参数时不增加 params 字段。捣蛋弹窗通过 void-kit 可选可见性回调暂停追光，进入大厅卡片不计步，粒子层减去实测页面偏移。
+- 弹珠停稳后调参会归位且保留发射次数。弹珠与六个尾迹点使用 Animated.ValueXY 更新，计数、撞柱高亮和滚动状态变化时才更新 React 状态。旋钮穿过中心死区后重新定位。海报复用牌堆、按钮和同编号印刷面，抢断飞牌时只结算一次。
+- 花火镜停止余转时取回当前角度，按触摸顺序处理异步回调，完成后按整圈折返，切造型同步整场。画坊分离蓄墨和速度采样时钟，负色相正确循环，裁剪历史保留笔画编号。追光按局派生种子，复位回到原局，分值徽章与标签并排。
+- 画坊、花火镜、灯阵、弹珠台与牌堆用 onLayout 实测触控面，合并棋盘四边等距。手动扫频从实际键位扩散，破泡泡无按压形变。
+
+首轮 99 项 Jest 通过。65.64 秒生成首个修复包，常规 8 路由触控、六次投票与弹珠归位通过。新增追光实测时弹窗比预期迟一次点击，挡住再开局和复位。保留 [原始失败记录](../workspace/runs/playground/review-initial/capture.json)。将按下即换靶的图案从触摸命中区域排除，让常驻格位跨越换靶接收抬手。新增组件测试和跨换靶按住 500 ms 的设备断言。
+
+二次运行 `scripts/verify_mvp.ps1` 五关通过，Ruff、Pytest 18/18、红线 48 文件零违规、TSC、Jest 13 套 100/100（相对 68 项新增 32）。未安装依赖。API 计数 115，增量 0。脚本单独通过 Ruff。第二次离线构建耗时 86.48 秒，410 项任务中 389 项已是最新。APK 25,122,160 字节，SHA-256 为 `04E512173D5E14DA0EF0FDA2824D16E17DAB17678E9A8E7F48B284ED8CEEB807`。aapt 核实仅 x86_64，清单无 INTERNET。已归还忽略区的原生构建缓存。
+
+以 `verify_playground_emulator.py --round review` 重新安装并跑完全部场景。[设备记录](../workspace/runs/playground/review/capture.json) 的 APK 哈希与构建记录一致。8/8 COLD 与触控、7/7 复位、9/9 加测和捣蛋开关通过。主体差分 12.228% 至 64.982%，复位最大差异 0.012%。弹窗停表的两帧原图完全相同，关闭后恢复计时。logcat 指定六类异常均为零，残留模拟器 0。详见 [本轮实拍与逐页数据](../reports/playground_showcase.md)。

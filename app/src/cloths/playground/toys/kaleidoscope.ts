@@ -19,8 +19,8 @@ export function opening(seed: number): Petal[] {
 }
 
 // Map a point relative to the hub into one spoke. Passing through ±180° must not reverse a flick.
-export function polar(p: Sample, extent: number, last?: Petal) {
-  const raw = (Math.atan2(p.x, -p.y) * 180) / Math.PI;
+export function polar(p: Sample, extent: number, last?: Petal, rotation = 0) {
+  const raw = (Math.atan2(p.x, -p.y) * 180) / Math.PI - rotation;
   const angle = last ? raw + 360 * Math.round((last.angle - raw) / 360) : raw;
   return { angle, radius: clamp(Math.hypot(p.x, p.y) / Math.max(1, extent), 0.18, 1.04) };
 }
@@ -37,7 +37,7 @@ export function momentum(before: Petal, next: Petal, ms: number) {
   return clamp((next.angle - before.angle) / Math.max(12, ms), -1.4, 1.4) * 150;
 }
 
-// Land on a spoke so the next gesture can zero the native driver without a visual jump.
+// Travel a whole number of spokes from the captured orientation.
 export function settle(spin: number, count: number) {
   const pitch = 360 / count;
   const steps = clamp(Math.round(Math.abs(spin) / pitch), 1, count / 2);

@@ -2,7 +2,7 @@
  * Unified sudden-popup overlay for ad / update / permission interruptions.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 export type PopupKind = 'ad' | 'update' | 'permission';
@@ -50,6 +50,7 @@ export interface PopupOverlayProps {
   forcedPopupId?: string;
   onDismiss?: (popupId: string) => void;
   onAction?: (popupId: string) => void;
+  onVisibilityChange?: (visible: boolean) => void;
 }
 
 export function PopupOverlay({
@@ -59,9 +60,17 @@ export function PopupOverlay({
   forcedPopupId,
   onDismiss,
   onAction,
+  onVisibilityChange,
 }: PopupOverlayProps): React.JSX.Element | null {
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [activePopup, setActivePopup] = useState<PopupRule | null>(null);
+  const visible = activePopup !== null;
+
+  useLayoutEffect(() => {
+    if (!visible || !onVisibilityChange) return;
+    onVisibilityChange(true);
+    return () => onVisibilityChange(false);
+  }, [visible, onVisibilityChange]);
 
   useEffect(() => {
     setDismissedIds(new Set());

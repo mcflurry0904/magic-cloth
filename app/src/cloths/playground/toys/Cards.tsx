@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { spring, type Sample } from '../engine/motion';
+import { useSurface } from '../engine/surface';
 import { center, heavy, mono, row, type Theme } from '../theme';
 import type { ToyProps } from '../types';
 import { deal, editions, pull, throwTo, vote, type Deck, type Vote } from './cardsModel';
@@ -283,48 +284,53 @@ const point = ({ nativeEvent: e }: GestureResponderEvent): Sample => ({
   t: e.timestamp,
 });
 
-function Stack({
-  theme: t,
-  width,
-  height,
-  deck,
-  onDeal,
-}: ToyProps & { deck: Deck; onDeal: (vote: Vote) => void }) {
+function Stack({ theme: t, deck, onDeal }: ToyProps & { deck: Deck; onDeal: (vote: Vote) => void }) {
+  const { width, height, onLayout, ready } = useSurface();
   const [stamp, setStamp] = useState<Vote>('save');
   const [pos] = useState(() => new Animated.ValueXY());
   const [progress] = useState(() => new Animated.Value(0));
   const [lift] = useState(() => new Animated.Value(1));
   const start = useRef<Sample | null>(null);
-  const flight = useRef(false);
-  const animation = useRef<Animated.CompositeAnimation | null>(null);
+  const animation = useRef<{ driver: Animated.CompositeAnimation; choice?: Vote } | null>(null);
   useEffect(
     () => () => {
-      flight.current = false;
-      animation.current?.stop();
+      const active = animation.current;
+      animation.current = null;
+      active?.driver.stop();
       lift.stopAnimation();
     },
     [lift],
   );
 
-  const w = Math.min(width * 0.915, (height - 90) * 0.81);
-  const h = Math.min(height - 128, w * 1.5);
-  const card = (depth: number) => deck.order[(deck.cursor + depth) % deck.order.length];
+  const w = Math.max(1, Math.min(width * 0.915, height * 0.81));
+  const h = Math.max(1, Math.min(height * 0.95, w * 1.5));
+  // Invalidate before stopping: a late native callback must not consume the next vote.
+  function finishMotion() {
+    const active = animation.current;
+    if (!active) return;
+    animation.current = null;
+    active.driver.stop();
+    pos.setValue({ x: 0, y: 0 });
+    progress.setValue(0);
+    lift.setValue(1);
+    if (active.choice) onDeal(active.choice);
+  }
   function settle() {
     start.current = null;
-    animation.current = Animated.parallel([
+    const driver = Animated.parallel([
       Animated.spring(pos, { ...spring, toValue: { x: 0, y: 0 } }),
       Animated.spring(progress, { ...spring, toValue: 0 }),
       Animated.spring(lift, { ...spring, toValue: 1 }),
     ]);
-    animation.current.start();
+    animation.current = { driver };
+    driver.start();
   }
   function fling(choice: Vote, dx = 0, dy = 0, speed = 0) {
-    if (flight.current || start.current) return;
-    flight.current = true;
-    animation.current?.stop();
+    start.current = null;
+    finishMotion();
     setStamp(choice);
     const { x, y, duration } = throwTo(choice, width, height, dx, dy, speed);
-    animation.current = Animated.parallel([
+    const driver = Animated.parallel([
       Animated.timing(progress, { toValue: 1, duration: 145, useNativeDriver: true }),
       Animated.timing(pos, {
         toValue: { x, y },
@@ -333,13 +339,13 @@ function Stack({
         useNativeDriver: true,
       }),
     ]);
-    animation.current.start(({ finished }) => {
-      if (finished && flight.current) onDeal(choice);
-      flight.current = false;
+    animation.current = { driver, choice };
+    driver.start(({ finished }) => {
+      if (finished && animation.current?.driver === driver) finishMotion();
     });
   }
   function drag(e: GestureResponderEvent, end: boolean) {
-    if (!start.current || flight.current) return;
+    if (!start.current) return;
     const move = pull(start.current, point(e), w);
     pos.setValue({ x: move.dx, y: move.dy });
     progress.setValue(move.amount);
@@ -358,104 +364,100 @@ function Stack({
   return (
     <View style={{ flex: 1 }}>
       <View
-        style={[center, { flex: 1, paddingBottom: 30 }]}
-        onStartShouldSetResponder={() => !flight.current && !start.current}
+        style={[center, { flex: 1, marginBottom: 30 }]}
+        onLayout={onLayout}
+        onStartShouldSetResponder={() => ready && !start.current}
         onResponderGrant={(e) => {
-          animation.current?.stop();
+          finishMotion();
           start.current = point(e);
           Animated.spring(lift, { ...spring, toValue: 0.963 }).start();
         }}
         onResponderMove={(e) => drag(e, false)}
         onResponderRelease={(e) => drag(e, true)}
         onResponderTerminate={() => {
-          if (!flight.current) settle();
+          if (start.current) settle();
         }}
       >
-        {[2, 1].map((i) => (
-          <Animated.View
-            pointerEvents="none"
-            key={i}
-            style={{
-              position: 'absolute',
-              top: (height - 72 - 30 - h) / 2,
-              transform: [
-                { translateY: fade(15 * i, 15 * (i - 1)) },
-                { scale: fade(1 - 0.035 * i, 1 - 0.035 * (i - 1)) },
-                {
-                  rotate: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: i === 2 ? ['-5deg', '4deg'] : ['4deg', '0deg'],
-                  }),
-                },
-              ],
-            }}
-          >
-            <Poster id={card(i)} t={t} width={w} height={h} />
-            <Animated.View
-              style={{
-                position: 'absolute',
-                width: w,
-                height: h,
-                borderRadius: 26,
-                borderWidth: 2,
-                borderColor: t.ink,
-                backgroundColor: t[editions[card(i)][2]],
-                opacity: i === 2 ? 1 : fade(1, 0),
-              }}
-            />
-          </Animated.View>
-        ))}
-        <Animated.View
-          pointerEvents="none"
-          style={{
-            transform: [
-              { translateX: pos.x },
-              { translateY: pos.y },
-              { scale: lift },
-              {
-                rotate: pos.x.interpolate({
-                  inputRange: [-w * 0.55, w * 0.55],
-                  outputRange: ['-25deg', '25deg'],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ],
-          }}
-        >
-          <Poster id={card(0)} t={t} width={w} height={h} />
-          <Animated.View
-            style={[
-              center,
-              {
-                position: 'absolute',
-                top: h * (stamp === 'save' ? 0.36 : 0.28),
-                left: w * 0.11,
-                width: w * 0.78,
-                borderWidth: 6,
-                borderRadius: 18,
-                paddingVertical: 6,
-                backgroundColor: t[labels[stamp][2]],
-                borderColor: t.ink,
-                opacity: fade(0, 1),
-                transform: [
-                  {
-                    translateX: pos.x.interpolate({
-                      inputRange: [-w * 0.25, w * 0.25],
-                      outputRange: [w * 0.16, -w * 0.16],
-                      extrapolate: 'clamp',
-                    }),
-                  },
-                  { rotate: stamp === 'pass' ? '13deg' : '-13deg' },
-                  { scale: fade(0.65, 1) },
-                ],
-              },
-            ]}
-          >
-            <Text style={[heavy, { fontSize: w * 0.185, letterSpacing: -1, color: t.ink }]}>
-              {labels[stamp][1]}
-            </Text>
-          </Animated.View>
-        </Animated.View>
+        {ready &&
+          [2, 1, 0].map((depth) => {
+            const id = deck.order[(deck.cursor + depth) % deck.order.length];
+            const transform =
+              depth === 0
+                ? [
+                    { translateX: pos.x },
+                    { translateY: pos.y },
+                    { scale: lift },
+                    {
+                      rotate: pos.x.interpolate({
+                        inputRange: [-w * 0.55, w * 0.55],
+                        outputRange: ['-25deg', '25deg'],
+                        extrapolate: 'clamp',
+                      }),
+                    },
+                  ]
+                : [
+                    { translateY: fade(15 * depth, 15 * (depth - 1)) },
+                    { scale: fade(1 - 0.035 * depth, 1 - 0.035 * (depth - 1)) },
+                    {
+                      rotate: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: depth === 2 ? ['-5deg', '4deg'] : ['4deg', '0deg'],
+                      }),
+                    },
+                  ];
+            return (
+              <Animated.View key={id} pointerEvents="none" style={{ position: 'absolute', transform }}>
+                <Poster key={id} id={id} t={t} width={w} height={h} />
+                {depth === 0 ? (
+                  <Animated.View
+                    style={[
+                      center,
+                      {
+                        position: 'absolute',
+                        top: h * (stamp === 'save' ? 0.36 : 0.28),
+                        left: w * 0.11,
+                        width: w * 0.78,
+                        borderWidth: 6,
+                        borderRadius: 18,
+                        paddingVertical: 6,
+                        backgroundColor: t[labels[stamp][2]],
+                        borderColor: t.ink,
+                        opacity: fade(0, 1),
+                        transform: [
+                          {
+                            translateX: pos.x.interpolate({
+                              inputRange: [-w * 0.25, w * 0.25],
+                              outputRange: [w * 0.16, -w * 0.16],
+                              extrapolate: 'clamp',
+                            }),
+                          },
+                          { rotate: stamp === 'pass' ? '13deg' : '-13deg' },
+                          { scale: fade(0.65, 1) },
+                        ],
+                      },
+                    ]}
+                  >
+                    <Text style={[heavy, { fontSize: w * 0.185, letterSpacing: -1, color: t.ink }]}>
+                      {labels[stamp][1]}
+                    </Text>
+                  </Animated.View>
+                ) : (
+                  <Animated.View
+                    style={{
+                      position: 'absolute',
+                      width: w,
+                      height: h,
+                      borderRadius: 26,
+                      borderWidth: 2,
+                      borderColor: t.ink,
+                      backgroundColor: t[editions[id][2]],
+                      opacity: depth === 2 ? 1 : fade(1, 0),
+                    }}
+                  />
+                )}
+              </Animated.View>
+            );
+          })}
       </View>
       <View style={[row, { gap: 9, height: 72 }]}>
         {actions.map((action) => {
@@ -494,5 +496,5 @@ function Stack({
 
 export function Cards(props: ToyProps) {
   const [deck, setDeck] = useState(() => deal(props.seed));
-  return <Stack key={deck.cursor} {...props} deck={deck} onDeal={(v) => setDeck((d) => vote(d, v))} />;
+  return <Stack {...props} deck={deck} onDeal={(v) => setDeck((d) => vote(d, v))} />;
 }

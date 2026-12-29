@@ -11,8 +11,10 @@ export const inks = [
 
 export function mix(colors: string[], phase: number) {
   const i = Math.floor(phase);
-  const a = colors[i % colors.length],
-    b = colors[(i + 1) % colors.length];
+  const len = colors.length;
+  const index = ((i % len) + len) % len;
+  const a = colors[index],
+    b = colors[(index + 1) % len];
   return (
     '#' +
     [1, 3, 5]
@@ -33,12 +35,14 @@ export interface Knot extends Sample {
   color: string;
 }
 export interface Stroke {
+  id: number;
+  holdStart: number;
   brush: number;
   ink: number;
   points: Knot[];
 }
-export function newStroke(p: Sample, brush: number, ink: number): Stroke {
-  return { brush, ink, points: [{ ...p, width: 20, phase: 0, color: inks[ink][0] }] };
+export function newStroke(p: Sample, brush: number, ink: number, id: number): Stroke {
+  return { id, holdStart: p.t, brush, ink, points: [{ ...p, width: 20, phase: 0, color: inks[ink][0] }] };
 }
 
 export function charge(ms: number) {
@@ -48,12 +52,14 @@ export function charge(ms: number) {
 export function draw(stroke: Stroke, p: Sample): Stroke {
   const { points, brush, ink } = stroke;
   const prev = points[points.length - 1];
-  const { distance, speed, ms } = gesture(prev, p);
+  const { distance, speed } = gesture(prev, p);
   if (distance < (brush === 2 ? 15 : 4)) {
-    if (points.length > 1) return stroke;
+    if (points.length > 1 || p.t <= prev.t) return stroke;
+    // Charge over the entire hold, but measure flick velocity only since the latest sample.
+    const ms = p.t - stroke.holdStart;
     return {
       ...stroke,
-      points: [{ ...prev, width: Math.max(prev.width, charge(ms)), color: mix(inks[ink], ms / 500) }],
+      points: [{ ...prev, t: p.t, width: charge(ms), color: mix(inks[ink], ms / 500) }],
     };
   }
 

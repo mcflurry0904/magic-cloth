@@ -2,6 +2,7 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Key } from '../components/Key';
 import type { Sample } from '../engine/motion';
+import { useSurface } from '../engine/surface';
 import { center, heavy, mono, palette, row } from '../theme';
 import type { ToyProps } from '../types';
 import { imprint, momentum, opening, polar, settle, type Petal } from './kaleidoscope';
@@ -117,53 +118,87 @@ const Wheel = memo(function Wheel({
   );
 });
 
-export function Bloom({ theme: t, width, height, seed }: ToyProps) {
+type Rotation = { angle: number | null; pending: ((degrees: number) => void)[] };
+
+function useRotation() {
+  const [turn] = useState(() => new Animated.Value(0));
+  const rotation = useRef<Rotation>({ angle: 0, pending: [] });
+  function stop() {
+    rotation.current = { angle: 0, pending: [] };
+    turn.stopAnimation();
+  }
+  useEffect(() => stop, [turn]);
+
+  // Native stopAnimation reads are asynchronous. Replay even a quick tap's release
+  // in order, and discard late native callbacks after a clear or unmount.
+  function atRest(action: (degrees: number) => void) {
+    const motion = rotation.current;
+    if (motion.angle !== null) return action(motion.angle);
+    if (motion.pending.push(action) > 1) return;
+    turn.stopAnimation((current) => {
+      if (motion !== rotation.current) return;
+      const angle = current % 360;
+      rotation.current = { angle, pending: [] };
+      turn.setValue(angle);
+      motion.pending.forEach(atRest);
+    });
+  }
+  function spin(degrees: number) {
+    atRest((from) => {
+      const motion: Rotation = { angle: null, pending: [] };
+      rotation.current = motion;
+      const toValue = from + degrees;
+      Animated.timing(turn, {
+        toValue,
+        duration: 960,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished || rotation.current !== motion || motion.pending.length) return;
+        motion.angle = toValue % 360;
+        turn.setValue(motion.angle);
+      });
+    });
+  }
+  return { turn, atRest, spin, stop };
+}
+
+export function Bloom({ theme: t, seed }: ToyProps) {
   const [count, setCount] = useState(10);
   const [form, setForm] = useState(0);
   const [rings, change] = useState(() => opening(seed));
-  const [turn] = useState(() => new Animated.Value(0));
+  const { turn, atRest, spin, stop } = useRotation();
   const [scale] = useState(() => new Animated.Value(1));
   const colors = useMemo(() => palette(t), [t]);
   const serial = useRef(0);
   const active = useRef<{ petal: Petal; time: number; spin: number } | null>(null);
-  const field = height - 122;
-  const span = Math.min(width, field) * 0.427;
-  useEffect(
-    () => () => {
-      turn.stopAnimation();
-      scale.stopAnimation();
-    },
-    [scale, turn],
-  );
-  function spin(degrees: number) {
-    turn.setValue(0);
-    Animated.timing(turn, {
-      toValue: degrees,
-      duration: 960,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }
+  const { width, height, onLayout, ready } = useSurface();
+  const span = Math.min(width, height) * 0.427;
+  useEffect(() => () => scale.stopAnimation(), [scale]);
+
   function touch({ nativeEvent: e }: GestureResponderEvent, start = false) {
-    const p: Sample = { x: e.locationX - width / 2, y: e.locationY - field / 2, t: e.timestamp };
-    const prev = start ? null : active.current;
+    const p: Sample = { x: e.locationX - width / 2, y: e.locationY - height / 2, t: e.timestamp };
     if (start) {
-      turn.setValue(0);
       scale.setValue(0.83);
       Animated.spring(scale, { toValue: 1, stiffness: 200, damping: 10, useNativeDriver: true }).start();
-      serial.current++;
     }
-    const position = polar(p, span, prev?.petal);
-    const color = (serial.current + form + Math.floor(position.radius * 5)) % colors.length;
-    const petal = { ...position, form, color };
-    const flick = prev ? momentum(prev.petal, petal, p.t - prev.time) : 0;
-    active.current = { petal, time: p.t, spin: prev ? prev.spin * 0.58 + flick * 0.42 : 0 };
-    change((list) => imprint(list, petal));
+    atRest((offset) => {
+      const prev = start ? null : active.current;
+      if (start) serial.current++;
+      const position = polar(p, span, prev?.petal, offset);
+      const color = (serial.current + form + Math.floor(position.radius * 5)) % colors.length;
+      const petal = { ...position, form, color };
+      const flick = prev ? momentum(prev.petal, petal, p.t - prev.time) : 0;
+      active.current = { petal, time: p.t, spin: prev ? prev.spin * 0.58 + flick * 0.42 : 0 };
+      change((list) => imprint(list, petal));
+    });
   }
   function release() {
-    const last = active.current;
-    active.current = null;
-    if (last) spin(settle(last.spin, count));
+    atRest(() => {
+      const last = active.current;
+      active.current = null;
+      if (last) spin(settle(last.spin, count));
+    });
   }
   return (
     <View style={{ flex: 1, gap: 12 }}>
@@ -176,7 +211,7 @@ export function Bloom({ theme: t, width, height, seed }: ToyProps) {
             active={form === i}
             onPress={() => {
               setForm(i);
-              change((list) => list.map((r, j) => ({ ...r, form: (i + j) % 3 })));
+              change((list) => list.map((r) => ({ ...r, form: i })));
               spin(360 / count);
             }}
           />
@@ -184,7 +219,8 @@ export function Bloom({ theme: t, width, height, seed }: ToyProps) {
       </View>
       <View
         style={{ flex: 1, borderRadius: 30, overflow: 'hidden', backgroundColor: t.dark }}
-        onStartShouldSetResponder={() => true}
+        onLayout={onLayout}
+        onStartShouldSetResponder={() => ready}
         onResponderGrant={(e) => touch(e, true)}
         onResponderMove={(e) => touch(e)}
         onResponderRelease={release}
@@ -270,7 +306,7 @@ export function Bloom({ theme: t, width, height, seed }: ToyProps) {
               }}
             />
           </View>
-          {field > width + 40 && (
+          {height > width + 40 && (
             <Text style={[heavy, { color: t.paper, position: 'absolute', bottom: 18, fontSize: 14 }]}>
               轻点叠花　·　甩动旋转
             </Text>
@@ -295,7 +331,9 @@ export function Bloom({ theme: t, width, height, seed }: ToyProps) {
           color={t.yellow}
           label="清空"
           onPress={() => {
+            stop();
             turn.setValue(0);
+            active.current = null;
             serial.current = 0;
             change([]);
           }}

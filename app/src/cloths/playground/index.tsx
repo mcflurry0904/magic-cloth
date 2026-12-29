@@ -46,10 +46,11 @@ function sample({ nativeEvent: e }: GestureResponderEvent): Sample {
   return { x: e.pageX, y: e.pageY, t: e.timestamp };
 }
 
-function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothProps) {
+function Toybox({ seed, initialRoute, params, showChrome, onInteractionStep }: MagicClothProps) {
   const [route, go] = useState(() => resolveRoute(initialRoute));
-  const [t, setTheme] = useState(() => themeFor(launch?.theme));
-  const [chaos, setChaos] = useState(!!launch?.chaos);
+  const [t, setTheme] = useState(() => themeFor(params?.theme));
+  const [chaos, setChaos] = useState(params?.chaos === '1');
+  const [paused, setPaused] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const [steps, setSteps] = useState(0);
   const [meter, setMeter] = useState('');
@@ -100,7 +101,7 @@ function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothPro
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <SafeAreaView style={{ flex: 1 }}>
         <View
-          style={[row, { height: 78, paddingLeft: 17, paddingRight: launch?.showChrome ? 50 : 13, gap: 5 }]}
+          style={[row, { height: 78, paddingLeft: 17, paddingRight: showChrome ? 50 : 13, gap: 5 }]}
         >
           <View style={{ flex: 1, gap: 3 }}>
             <Text
@@ -202,7 +203,8 @@ function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothPro
           style={{ flex: 1, marginHorizontal: 14 }}
           onLayout={(e) => measure(e.nativeEvent.layout)}
           onTouchStart={(e) => {
-            down.current = sample(e);
+            // A hub card only navigates, regardless of when its onPress fires.
+            down.current = home ? null : sample(e);
           }}
           onTouchEnd={finish}
           onTouchCancel={() => {
@@ -215,6 +217,7 @@ function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothPro
               route={route}
               open={open}
               seed={seed}
+              paused={paused}
               theme={t}
               width={box.width}
               height={box.height}
@@ -253,7 +256,15 @@ function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothPro
         </View>
       </SafeAreaView>
       <BurstLayer key={epoch} ref={fx} colors={colors} seed={seed} />
-      {chaos && <PopupOverlay key={epoch} rules={rules} stepCount={steps} resetNonce={epoch} />}
+      {chaos && (
+        <PopupOverlay
+          key={epoch}
+          rules={rules}
+          stepCount={steps}
+          resetNonce={epoch}
+          onVisibilityChange={setPaused}
+        />
+      )}
     </View>
   );
 }

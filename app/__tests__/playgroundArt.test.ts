@@ -13,7 +13,7 @@ import { imprint, momentum, opening, polar, settle } from '../src/cloths/playgro
 const down = { x: 150, y: 200, t: 50 };
 describe('ribbon studio', () => {
   it('expands on hold without counting tremor as a new stroke', () => {
-    const dot = newStroke(down, 0, 0);
+    const dot = newStroke(down, 0, 0, 1);
     const charged = draw(dot, { ...down, x: 151, t: 700 });
     expect(charged.points).toHaveLength(1);
     expect(charged.points[0].width).toBeGreaterThan(dot.points[0].width * 3);
@@ -23,7 +23,7 @@ describe('ribbon studio', () => {
   });
 
   it('changes thickness and hue with instantaneous speed, looping through the palette', () => {
-    const dot = newStroke(down, 0, 1);
+    const dot = newStroke(down, 0, 1, 1);
     const slow = draw(dot, { ...down, x: 200, t: 550 });
     const fast = draw(dot, { ...down, x: 200, t: 70 });
     expect(slow.points[1].width).toBeLessThan(fast.points[1].width);
@@ -33,7 +33,7 @@ describe('ribbon studio', () => {
 
   it('bridges coalesced ribbon events with bounded color steps and preserves endpoints', () => {
     const end = { x: 270, y: 250, t: 150 };
-    const { points } = draw(newStroke(down, 0, 0), end);
+    const { points } = draw(newStroke(down, 0, 0, 1), end);
     expect(points).toHaveLength(7);
     expect(points[3]).toMatchObject({ x: 210, y: 225, t: 100 });
     expect(points[6]).toMatchObject(end);
@@ -41,19 +41,37 @@ describe('ribbon studio', () => {
   });
 
   it('bounds long drags, replays in order and keeps each pen undoable', () => {
-    let line = newStroke(down, 1, 2);
+    let line = newStroke(down, 1, 2, 1);
     for (let i = 1; i < 1000; i++) line = draw(line, { ...down, x: i % 2 ? 50 : 250, t: i * 80 });
     expect(line.points.length).toBeLessThanOrEqual(112);
     expect(line.points[0]).toMatchObject(down);
-    const dot = newStroke(down, 2, 0);
+    const dot = newStroke(down, 2, 0, 2);
     const history = save(save([], dot), line);
     expect(preview(history, 0)).toEqual([]);
     expect(preview(history, 2)[1].points).toEqual(line.points.slice(0, 1));
     expect(preview(history, 1000)).toEqual(history);
     expect(history.slice(0, -1)).toEqual([dot]);
     let many: Stroke[] = [];
-    for (let i = 0; i < 100; ++i) many = save(many, line);
+    for (let i = 0; i < 100; ++i) many = save(many, { ...line, id: i });
     expect(many.flatMap((s) => s.points).length).toBeLessThanOrEqual(360);
+    expect(many.at(-1)?.id).toBe(99);
+    expect(preview(many, 1)[0].id).toBe(many[0].id);
+  });
+
+  it('keeps charge time independent of the last stationary velocity sample', () => {
+    let dot = newStroke(down, 0, 0, 7);
+    for (let ms = 40; ms <= 800; ms += 40) dot = draw(dot, { ...down, t: down.t + ms });
+    expect(dot.points[0]).toMatchObject({ width: charge(800), t: down.t + 800 });
+    const flick = draw(dot, { ...down, x: down.x + 50, t: down.t + 820 });
+    expect(flick.points.at(-1)?.width).toBeCloseTo(40);
+    expect(flick.id).toBe(7);
+  });
+
+  it('wraps both endpoints of a color blend for negative phases', () => {
+    for (const ink of inks) {
+      expect(mix(ink, -1)).toBe(ink[ink.length - 1].toLowerCase());
+      expect(mix(ink, -2 * ink.length - 0.25)).toBe(mix(ink, ink.length - 0.25));
+    }
   });
 });
 

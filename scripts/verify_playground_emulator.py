@@ -460,6 +460,104 @@ def follow_up(route, after, folder):
     return True
 
 
+def review_checks(route, before, after, folder):
+    """Exercise the interruption paths that a single before/after pair misses."""
+    if route == "cards":
+        # One swipe already dealt the second poster. Five more votes must wrap
+        # exactly once, with visible changes to all three counters.
+        adb(
+            "shell",
+            " && ".join(f"input tap {x} 2040" for x in (195, 540, 880, 195, 540)),
+        )
+        time.sleep(1)
+        wrap = shot(folder, "cards-wrap")
+        counters = [(x - 40, 2040, x + 40, 2095) for x in (195, 540, 880)]
+        return {
+            "six_votes": delta(before, wrap, (150, 560, 910, 1720)) < 0.25
+            and all(delta(after, wrap, rect) > 1 for rect in counters)
+        }
+    if route == "fidget":
+        # The model caps a shot at 9 simulation seconds. Wait for a stationary
+        # frame before reversing the launcher back to the original left port.
+        time.sleep(9)
+        rest = shot(folder, "fidget-rest")
+        table = (65, 536, 1009, 1075)
+        for _ in range(10):
+            time.sleep(0.5)
+            still = shot(folder, "fidget-still")
+            if delta(rest, still, table) == 0:
+                break
+            rest = still
+        else:
+            return {"redock": False}
+        tap(880, 1270)
+        time.sleep(1)
+        dock = shot(folder, "fidget-dock")
+        port = (105, 999, 191, 1078)
+        serial = (163, 436, 257, 520)
+        return {
+            "redock": count(dock, "FFD33F", port) > 2000
+            and delta(rest, dock, table) > 0.5
+            and delta(after, dock, serial) == 0
+            and delta(before, dock, serial) > 1
+        }
+    if route == "whack":
+        tap(980, 233)
+        time.sleep(0.75)
+        tap(847, 233)
+        time.sleep(0.45)
+        # Hold across the first wave change. Losing UP when the gold gem
+        # disappears would leave READY on screen and delay the fourth-step card.
+        swipe(853, 1225, 853, 1225, 500)
+        time.sleep(0.75)
+        held = shot(folder, "whack-hold")
+        registered = count(held, "FFD33F", (154, 262, 445, 326)) > 1500
+        for x in (530, 650, 480):
+            tap(x, 2010)
+            time.sleep(0.2)
+        time.sleep(0.7)
+        frozen = shot(folder, "whack-paused")
+        card = (200, 860, 880, 1550)
+        if count(frozen, "FFFFFF", card) < 90000:
+            return {"hold": registered, "pause_resume": False, "rematch": False}
+        time.sleep(2.4)
+        covered = shot(folder, "whack-covered")
+        tap(906, 910)
+        time.sleep(0.7)
+        closed = shot(folder, "whack-closed")
+        time.sleep(2.2)
+        resumed = shot(folder, "whack-resumed")
+        clock = (810, 500, 965, 607)
+        paused = (
+            count(covered, "FFFFFF", card) - count(closed, "FFFFFF", card) > 90000
+            and delta(frozen, covered, clock) == 0
+            and delta(closed, resumed, clock) > 1
+        )
+        tap(847, 233)
+        time.sleep(27)
+        # Locate the actual rematch button by its mint fill.
+        for _ in range(10):
+            end = shot(folder, "whack-timeout")
+            ys, xs = np.where(mask(end, "52DBAF", (250, 1350, 830, 1760)))
+            if len(xs) > 40000:
+                break
+            time.sleep(1)
+        else:
+            return {"hold": registered, "pause_resume": paused, "rematch": False}
+        tap(int(xs.mean()) + 250, int(ys.mean()) + 1350)
+        time.sleep(1)
+        new = shot(folder, "whack-rematch")
+        field = (50, 810, 1030, 1900)
+        return {
+            "hold": registered,
+            "pause_resume": paused,
+            "rematch": delta(before, new, field) > 5
+            and count(new, "FFD33F", field) > 5000
+            and delta(before, new, clock) == 0,
+        }
+    return {}
+
+
 def check_chaos(folder):
     launch("pads", "&theme=plum&chaos=1")
     for i in range(4):
@@ -480,7 +578,9 @@ def check_chaos(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--round", default="final", choices=["first", "second", "final", "replay"]
+        "--round",
+        default="final",
+        choices=["first", "second", "final", "replay", "review"],
     )
     folder = EVIDENCE / parser.parse_args().round
     for name in ("screens", "preview"):
@@ -518,6 +618,13 @@ def main():
                 print("follow-up", route, passed, flush=True)
                 if not passed:
                     failures.append(route + " follow-up")
+            if folder.name == "review":
+                checks = review_checks(route, before, after, folder)
+                for name, passed in checks.items():
+                    summary["additional"][name] = passed
+                    print("review", name, passed, flush=True)
+                    if not passed:
+                        failures.append(name)
             if route != "hub":
                 tap(980, 233)
                 time.sleep(1.05)

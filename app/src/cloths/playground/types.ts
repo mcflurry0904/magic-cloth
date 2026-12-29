@@ -7,6 +7,7 @@ export const routes: Route[] = ['hub', ...toys];
 
 export interface ToyProps {
   seed: number;
+  paused?: boolean;
   theme: Theme;
   width: number;
   height: number;

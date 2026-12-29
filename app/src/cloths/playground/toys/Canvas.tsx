@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent
 import { center, mono, row } from '../theme';
 import { Key } from '../components/Key';
 import { clamp, type Sample } from '../engine/motion';
+import { useSurface } from '../engine/surface';
 import type { ToyProps } from '../types';
 import { brushes, draw, inks, mix, newStroke, preview, save, type Knot, type Stroke } from './paint';
 
@@ -129,10 +130,10 @@ function sampleRibbon(width: number, height: number, brush: number, ink: number)
       width: 9 + 29 * Math.pow(Math.sin(a), 2),
     };
   });
-  return { points, brush, ink };
+  return { id: 0, holdStart: 0, points, brush, ink };
 }
 
-export function Canvas({ theme: t, width, height }: ToyProps) {
+export function Canvas({ theme: t }: ToyProps) {
   const [history, setHistory] = useState<Stroke[]>([]);
   const [brush, select] = useState(0);
   const [ink, tint] = useState(0);
@@ -140,9 +141,13 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
   const [limit, setLimit] = useState<number | null>(null);
   const [demo, setDemo] = useState(true);
   const stroke = useRef<Stroke | null>(null);
+  const serial = useRef(0);
   const hold = useRef<ReturnType<typeof setInterval> | null>(null);
-  const field = height - 174;
-  const sample = useMemo(() => sampleRibbon(width, field, brush, ink), [width, field, brush, ink]);
+  const { width, height, onLayout, ready } = useSurface();
+  const sample = useMemo(
+    () => (ready ? sampleRibbon(width, height, brush, ink) : null),
+    [ready, width, height, brush, ink],
+  );
   function stop() {
     if (hold.current !== null) clearInterval(hold.current);
     hold.current = null;
@@ -162,7 +167,7 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
   }, [playing, total]);
 
   function point({ nativeEvent: e }: GestureResponderEvent): Sample {
-    return { x: clamp(e.locationX, 0, width), y: clamp(e.locationY, 0, field), t: e.timestamp };
+    return { x: clamp(e.locationX, 0, width), y: clamp(e.locationY, 0, height), t: e.timestamp };
   }
   function extend(p: Sample) {
     if (!stroke.current) return;
@@ -175,13 +180,11 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
     setDemo(false);
     setLimit(null);
     const p = point(e);
-    stroke.current = newStroke(p, brush, ink);
+    stroke.current = newStroke(p, brush, ink, ++serial.current);
     setCurrent(stroke.current);
-    let ms = 0;
+    const startTime = performance.now();
     hold.current = setInterval(() => {
-      ms += 42;
-      extend({ ...p, t: p.t + ms });
-      if (ms >= 3000) stop();
+      extend({ ...p, t: p.t + (performance.now() - startTime) });
     }, 42);
   }
   function end(e?: GestureResponderEvent) {
@@ -210,7 +213,8 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
       </View>
       <View
         style={{ flex: 1, backgroundColor: t.dark, borderRadius: 26, overflow: 'hidden' }}
-        onStartShouldSetResponder={() => true}
+        onLayout={onLayout}
+        onStartShouldSetResponder={() => ready}
         onResponderGrant={start}
         onResponderMove={(e) => extend(point(e))}
         onResponderRelease={end}
@@ -232,9 +236,9 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
           <Text style={[mono, { position: 'absolute', top: 16, left: 18, color: '#FFFFFFAD', fontSize: 12 }]}>
             {demo ? '试一笔' : playing ? '回放中' : '笔迹 ' + String(history.length).padStart(2, '0')}
           </Text>
-          {demo && <Line stroke={sample} />}
-          {(limit === null ? history : preview(history, limit)).map((s, i) => (
-            <Line key={i} stroke={s} />
+          {demo && sample && <Line stroke={sample} />}
+          {(limit === null ? history : preview(history, limit)).map((s) => (
+            <Line key={s.id} stroke={s} />
           ))}
           {current && <Line stroke={current} />}
           {current && <Ripple {...current.points[0]} />}
