@@ -25,6 +25,8 @@ import {
   listCloths,
   parseMagicClothUrl,
   type MagicClothDefinition,
+  type MagicClothProps,
+  type ParsedDeepLink,
 } from './registry';
 
 export function HostShell(): React.JSX.Element {
@@ -37,13 +39,14 @@ export function HostShell(): React.JSX.Element {
   const [initialRoute, setInitialRoute] = useState<string | undefined>(undefined);
   const [forcedPopupId, setForcedPopupId] = useState<string | undefined>(undefined);
   const [showChrome, setShowChrome] = useState<boolean>(true);
+  const [launch, setLaunch] = useState<MagicClothProps['launch']>();
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
   const openCloth = useCallback(
     (
       clothId: string,
       nextSeed?: number,
-      options?: { route?: string; page?: string; showChrome?: boolean; popup?: string }
+      options?: ParsedDeepLink
     ) => {
       const def = getCloth(clothId);
       if (!def) {
@@ -59,6 +62,11 @@ export function HostShell(): React.JSX.Element {
       setInitialRoute(options?.route ?? options?.page);
       setForcedPopupId(options?.popup);
       setShowChrome(options?.showChrome ?? true);
+      setLaunch(clothId === 'playground' ? {
+        theme: options?.theme,
+        chaos: options?.chaos,
+        showChrome: options?.showChrome ?? true,
+      } : undefined);
       setStepCount(0);
       setResetNonce((n) => n + 1);
       setDrawerOpen(false);
@@ -71,12 +79,7 @@ export function HostShell(): React.JSX.Element {
       if (!url) return;
       const parsed = parseMagicClothUrl(url);
       if (parsed && getCloth(parsed.clothId)) {
-        openCloth(parsed.clothId, parsed.seed, {
-          route: parsed.route ?? parsed.page,
-          page: parsed.page,
-          showChrome: parsed.showChrome,
-          popup: parsed.popup,
-        });
+        openCloth(parsed.clothId, parsed.seed, parsed);
       }
     },
     [openCloth]
@@ -130,6 +133,7 @@ export function HostShell(): React.JSX.Element {
           seed={seed}
           resetNonce={resetNonce}
           initialRoute={initialRoute}
+          {...(launch && { launch })}
           onInteractionStep={handleStep}
         />
 

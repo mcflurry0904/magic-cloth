@@ -9,6 +9,7 @@ export interface MagicClothProps {
   seed: number;
   resetNonce: number;
   initialRoute?: string;
+  launch?: { theme?: string; chaos?: boolean; showChrome?: boolean };
   onInteractionStep?: () => void;
 }
 
@@ -47,6 +48,8 @@ export interface ParsedDeepLink {
   page?: string;
   showChrome?: boolean;
   popup?: string;
+  theme?: string;
+  chaos?: boolean;
 }
 
 /**
@@ -91,6 +94,10 @@ export function parseMagicClothUrl(rawUrl: string): ParsedDeepLink | null {
         result.showChrome = val !== '0' && val.toLowerCase() !== 'false';
       } else if (key === 'popup' && val) {
         result.popup = val;
+      } else if (clothId === 'playground' && key === 'theme' && val) {
+        result.theme = val;
+      } else if (clothId === 'playground' && key === 'chaos') {
+        result.chaos = val === '1';
       }
     }
   }
