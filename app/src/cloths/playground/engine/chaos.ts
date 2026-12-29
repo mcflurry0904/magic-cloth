@@ -11,7 +11,13 @@ export function interruptions(seed: number, enabled: boolean): PopupRule[] {
   ]);
   let step = 0;
   return items.map(([title, subtitle, ctaText], i) => ({
-    id: 'mischief-' + i, kind: 'update', badgeText: '捣蛋时间', title, subtitle, ctaText,
-    accentColor: '#653BB1', trigger: { type: 'steps', afterSteps: (step += rng.nextInt(3, 6)) },
+    id: 'mischief-' + i,
+    kind: 'update',
+    badgeText: '捣蛋时间',
+    title,
+    subtitle,
+    ctaText,
+    accentColor: '#653BB1',
+    trigger: { type: 'steps', afterSteps: (step += rng.nextInt(3, 6)) },
   }));
 }

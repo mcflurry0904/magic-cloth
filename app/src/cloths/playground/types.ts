@@ -1,7 +1,7 @@
 import type { Theme } from './theme';
 
 export const toys = ['canvas', 'pads', 'whack', 'cards', 'grid2048', 'fidget', 'bloom'] as const;
-export type Toy = typeof toys[number];
+export type Toy = (typeof toys)[number];
 export type Route = Toy | 'hub';
 export const routes: Route[] = ['hub', ...toys];
 
@@ -23,5 +23,4 @@ export const legend = {
   bloom: ['花火镜', '花火', 'Bloom', '指尖画弧，转出一朵花火'],
 } satisfies Record<Route, string[]>;
 
-export const resolveRoute = (value?: string): Route =>
-  routes.find((route) => route === value) ?? 'hub';
+export const resolveRoute = (value?: string): Route => routes.find((route) => route === value) ?? 'hub';

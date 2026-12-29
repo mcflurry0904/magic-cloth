@@ -7,7 +7,7 @@ import { resolveRoute, routes } from '../src/cloths/playground/types';
 import { themeFor } from '../src/cloths/playground/theme';
 
 describe('playground cartridge', () => {
-  it.each(routes)('boots %s with opt-in chaos', route => {
+  it.each(routes)('boots %s with opt-in chaos', (route) => {
     expect(getCloth('playground')?.defaultSeed).toBe(42);
     const start = parseMagicClothUrl(
       'magiccloth://open/playground?seed=42&route=' + route + '&theme=pool&chaos=1&chrome=0',
@@ -19,7 +19,7 @@ describe('playground cartridge', () => {
 
   it('ignores legacy cartridge options and falls back safely', () => {
     for (const id of ['_template', 'demo_social', 'qq']) {
-      expect(parseMagicClothUrl('magiccloth://open/' + id + '?theme=pool&chaos=1')).toEqual({clothId: id});
+      expect(parseMagicClothUrl('magiccloth://open/' + id + '?theme=pool&chaos=1')).toEqual({ clothId: id });
     }
     expect(resolveRoute('constructor')).toBe('hub');
     expect(themeFor('unknown').id).toBe('studio');
@@ -27,10 +27,10 @@ describe('playground cartridge', () => {
   });
 
   it('classifies taps, holds, diagonal flicks and interval boundaries from event times', () => {
-    const a = {x: 1, y: 2, t: 120};
-    expect(gesture(a, a)).toMatchObject({speed: 0, label: 'TAP'});
-    expect(gesture(a, {...a, t: 540}).label).toBe('HOLD 420ms');
-    expect(gesture(a, {x: 81, y: -58, t: 170})).toMatchObject({speed: 2, label: 'SWIPE ↗'});
+    const a = { x: 1, y: 2, t: 120 };
+    expect(gesture(a, a)).toMatchObject({ speed: 0, label: 'TAP' });
+    expect(gesture(a, { ...a, t: 540 }).label).toBe('HOLD 420ms');
+    expect(gesture(a, { x: 81, y: -58, t: 170 })).toMatchObject({ speed: 2, label: 'SWIPE ↗' });
     expect(streak(1, 701, 3)).toBe(4);
     expect(streak(1, 702, 3)).toBe(1);
     expect(streak(23, 0, 3)).toBe(1);
@@ -41,7 +41,7 @@ describe('playground cartridge', () => {
     expect(a).toEqual(sparks(42, 2, 12));
     expect(a).not.toEqual(sparks(42, 1, 12));
     expect(a).not.toEqual(sparks(43, 2, 12));
-    for (const {dx,dy} of a) {
+    for (const { dx, dy } of a) {
       expect(Math.round(Math.hypot(dx, dy))).toBeGreaterThanOrEqual(36);
       expect(Math.round(Math.hypot(dx, dy))).toBeLessThanOrEqual(94);
     }
