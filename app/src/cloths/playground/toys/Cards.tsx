@@ -56,15 +56,13 @@ function Print({ id, t, side }: { id: number; t: Theme; side: number }) {
         style={{
           position: 'absolute',
           left: 0.29 * d * u,
-          top: 0.47 * d * u,
+          top: 0.38 * d * u,
           width: 0.43 * d * u,
-          height: 0.3 * d * u,
+          height: 0.43 * d * u,
           borderWidth: 0.04 * d * u,
           borderRadius: d * u,
-          borderColor: paper,
-          borderTopColor: ink,
-          borderLeftColor: ink,
-          borderRightColor: ink,
+          borderColor: 'transparent',
+          borderBottomColor: paper,
         }}
       />
     </View>
@@ -102,9 +100,9 @@ function Print({ id, t, side }: { id: number; t: Theme; side: number }) {
             {shape(144, 249, 130, 54, 27, mint, -32)}
             {shape(65, 275, 86, 6, 3, ink, 26)}
             {shape(148, 269, 87, 6, 3, ink, -32)}
-            {star(39, 46, 44, paper)}
-            {star(279, 199, 38, ink)}
-            {dot(266, 36, 16, ink)}
+            {star(31, 28, 42, paper)}
+            {star(290, 233, 36, ink)}
+            {dot(280, 30, 16, ink)}
             {Array.from({ length: 10 }, (_, i) => (
               <View
                 key={i}
@@ -112,14 +110,14 @@ function Print({ id, t, side }: { id: number; t: Theme; side: number }) {
                   position: 'absolute',
                   width: side,
                   height: side,
-                  top: -36 * u,
+                  top: -21 * u,
                   transform: [{ rotate: i * 36 + 8 + 'deg' }],
                 }}
               >
-                {shape(132, 11, 56, 96, 32, i % 2 ? yellow : paper, 10)}
+                {shape(132, 27, 56, 84, 32, i % 2 ? yellow : paper, 10)}
               </View>
             ))}
-            {face(160, 124, 115, -13)}
+            {face(160, 139, 115, -13)}
           </>
         );
       case 2:
@@ -143,7 +141,7 @@ function Print({ id, t, side }: { id: number; t: Theme; side: number }) {
             {dot(160, 210, 124, mint)}
             {face(160, 210, 94, 12)}
             {star(285, 45, 42, paper)}
-            {star(45, 59, 51, ink)}
+            {star(35, 32, 44, ink)}
           </>
         );
       case 3:
@@ -236,7 +234,7 @@ const Poster = memo(function Poster({
             color,
             paddingHorizontal: 15,
             fontSize: heading,
-            letterSpacing: -heading * 0.055,
+            letterSpacing: -heading * 0.017,
           },
         ]}
       >
@@ -309,7 +307,7 @@ function Stack({
   );
 
   const w = Math.min(width * 0.915, (height - 90) * 0.81);
-  const h = Math.min(height - 110, w * 1.53);
+  const h = Math.min(height - 128, w * 1.5);
   const card = (depth: number) => deck.order[(deck.cursor + depth) % deck.order.length];
   function settle() {
     start.current = null;
@@ -360,7 +358,7 @@ function Stack({
   return (
     <View style={{ flex: 1 }}>
       <View
-        style={[center, { flex: 1, paddingBottom: 20 }]}
+        style={[center, { flex: 1, paddingBottom: 30 }]}
         onStartShouldSetResponder={() => !flight.current && !start.current}
         onResponderGrant={(e) => {
           animation.current?.stop();
@@ -379,6 +377,7 @@ function Stack({
             key={i}
             style={{
               position: 'absolute',
+              top: (height - 72 - 30 - h) / 2,
               transform: [
                 { translateY: fade(15 * i, 15 * (i - 1)) },
                 { scale: fade(1 - 0.035 * i, 1 - 0.035 * (i - 1)) },
@@ -392,6 +391,18 @@ function Stack({
             }}
           >
             <Poster id={card(i)} t={t} width={w} height={h} />
+            <Animated.View
+              style={{
+                position: 'absolute',
+                width: w,
+                height: h,
+                borderRadius: 26,
+                borderWidth: 2,
+                borderColor: t.ink,
+                backgroundColor: t[editions[card(i)][2]],
+                opacity: i === 2 ? 1 : fade(1, 0),
+              }}
+            />
           </Animated.View>
         ))}
         <Animated.View
@@ -417,7 +428,7 @@ function Stack({
               center,
               {
                 position: 'absolute',
-                top: h * 0.28,
+                top: h * (stamp === 'save' ? 0.36 : 0.28),
                 left: w * 0.11,
                 width: w * 0.78,
                 borderWidth: 6,
@@ -426,7 +437,17 @@ function Stack({
                 backgroundColor: t[labels[stamp][2]],
                 borderColor: t.ink,
                 opacity: fade(0, 1),
-                transform: [{ rotate: stamp === 'pass' ? '13deg' : '-13deg' }, { scale: fade(0.65, 1) }],
+                transform: [
+                  {
+                    translateX: pos.x.interpolate({
+                      inputRange: [-w * 0.25, w * 0.25],
+                      outputRange: [w * 0.16, -w * 0.16],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                  { rotate: stamp === 'pass' ? '13deg' : '-13deg' },
+                  { scale: fade(0.65, 1) },
+                ],
               },
             ]}
           >

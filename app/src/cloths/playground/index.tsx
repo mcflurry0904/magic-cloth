@@ -110,15 +110,33 @@ function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothPro
             >
               {home ? 'Toybox' : title}
             </Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[mono, { fontSize: 12, color: t.muted }]}>
-              {home ? '掌上触觉游乐场' : english + '  /  ' + (meter || 'READY')}
-            </Text>
+            <View style={[row, { gap: 7, height: 19 }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[mono, { fontSize: 12, color: t.muted }]}>
+                {home ? '掌上触觉游乐场' : english}
+              </Text>
+              {!home && (
+                <View
+                  style={{
+                    flexShrink: 1,
+                    borderRadius: 6,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    backgroundColor: meter ? t.yellow : t.line,
+                  }}
+                >
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[mono, { fontSize: 12, color: t.ink }]}>
+                    {meter || 'READY'}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
           {['换色', '捣蛋', '复位'].map((label, i) => (
             <Pressable
               key={label}
               accessibilityRole="button"
               accessibilityLabel={label}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
               accessibilityState={i === 1 ? { checked: chaos } : undefined}
               onPress={() => {
                 if (i === 0) setTheme(themes[(themes.indexOf(t) + 1) % themes.length]);
@@ -140,34 +158,36 @@ function Toybox({ seed, initialRoute, launch, onInteractionStep }: MagicClothPro
                 },
               ]}
             >
-              {i === 0 ? (
-                <View style={row}>
-                  {colors.slice(0, 3).map((c) => (
-                    <View key={c} style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: c }} />
-                  ))}
-                </View>
-              ) : i === 1 ? (
-                <View
-                  style={{
-                    width: 25,
-                    borderRadius: 7,
-                    padding: 2,
-                    alignItems: chaos ? 'flex-end' : 'flex-start',
-                    backgroundColor: chaos ? t.ink : t.line,
-                  }}
-                >
+              <View style={[center, { height: 18 }]}>
+                {i === 0 ? (
+                  <View style={row}>
+                    {colors.slice(0, 3).map((c) => (
+                      <View key={c} style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: c }} />
+                    ))}
+                  </View>
+                ) : i === 1 ? (
                   <View
                     style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 6,
-                      backgroundColor: chaos ? t.paper : t.muted,
+                      width: 25,
+                      borderRadius: 7,
+                      padding: 2,
+                      alignItems: chaos ? 'flex-end' : 'flex-start',
+                      backgroundColor: chaos ? t.ink : t.line,
                     }}
-                  />
-                </View>
-              ) : (
-                <Text style={[heavy, { fontSize: 20, lineHeight: 19, color: t.ink }]}>↺</Text>
-              )}
+                  >
+                    <View
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: 6,
+                        backgroundColor: chaos ? t.paper : t.muted,
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <Text style={[heavy, { fontSize: 20, lineHeight: 19, color: t.ink }]}>↺</Text>
+                )}
+              </View>
               <Text style={[heavy, { fontSize: 11, color: t.ink }]}>{label}</Text>
             </Pressable>
           ))}

@@ -1,10 +1,10 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Key } from '../components/Key';
-import { clamp, type Sample } from '../engine/motion';
+import type { Sample } from '../engine/motion';
 import { center, heavy, mono, palette, row } from '../theme';
 import type { ToyProps } from '../types';
-import { imprint, momentum, opening, polar, type Petal } from './kaleidoscope';
+import { imprint, momentum, opening, polar, settle, type Petal } from './kaleidoscope';
 
 const Wheel = memo(function Wheel({
   petal,
@@ -23,7 +23,12 @@ const Wheel = memo(function Wheel({
     h = r * 0.69;
   const curved = form === 0;
   return (
-    <View style={[StyleSheet.absoluteFill, { transform: [{ rotate: angle + 'deg' }] }]}>
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        { zIndex: Math.round((1.1 - radius) * 100), transform: [{ rotate: angle + 'deg' }] },
+      ]}
+    >
       {Array.from({ length: count }, (_, i) => (
         <View
           key={i}
@@ -148,7 +153,9 @@ export function Bloom({ theme: t, width, height, seed }: ToyProps) {
       Animated.spring(scale, { toValue: 1, stiffness: 200, damping: 10, useNativeDriver: true }).start();
       serial.current++;
     }
-    const petal = { ...polar(p, span, prev?.petal), form, color: (serial.current + form) % 6 };
+    const position = polar(p, span, prev?.petal);
+    const color = (serial.current + form + Math.floor(position.radius * 5)) % colors.length;
+    const petal = { ...position, form, color };
     const flick = prev ? momentum(prev.petal, petal, p.t - prev.time) : 0;
     active.current = { petal, time: p.t, spin: prev ? prev.spin * 0.58 + flick * 0.42 : 0 };
     change((list) => imprint(list, petal));
@@ -156,7 +163,7 @@ export function Bloom({ theme: t, width, height, seed }: ToyProps) {
   function release() {
     const last = active.current;
     active.current = null;
-    if (last) spin(Math.abs(last.spin) < 6 ? 360 / count : clamp(last.spin, -180, 180));
+    if (last) spin(settle(last.spin, count));
   }
   return (
     <View style={{ flex: 1, gap: 12 }}>

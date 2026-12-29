@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -14,10 +14,33 @@ import { center, heavy, mono, palette, row, type Theme } from '../theme';
 import type { ToyProps } from '../types';
 import { cols, distance, freshPads, keys, padAt, padModes, pressPad, rows, sweep } from './padsModel';
 
-function Keycap({
+// Every origin reuses the same set of relative row/column delays.
+function makeWaves(clock: Animated.Value) {
+  return keys.map((i) => {
+    const d = distance(0, i);
+    const lag = 0.01 + d * 0.079;
+    return clock.interpolate({
+      inputRange: [0, lag, lag + 0.08, lag + 0.39, 1],
+      outputRange: [0, 0, d ? 0.83 : 1, 0, 0],
+    });
+  });
+}
+
+const Ripple = React.createContext<{ origin: number; waves: ReturnType<typeof makeWaves> } | null>(null);
+
+function Glow({ index, color }: { index: number; color: string }) {
+  const { origin, waves } = React.useContext(Ripple)!;
+  const dx = Math.abs((index % cols) - (origin % cols));
+  const dy = Math.abs(Math.floor(index / cols) - Math.floor(origin / cols));
+  return (
+    <Animated.View
+      style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: waves[dy * cols + dx] }]}
+    />
+  );
+}
+
+const Keycap = memo(function Keycap({
   index,
-  origin,
-  clock,
   tint,
   held,
   lit,
@@ -25,8 +48,6 @@ function Keycap({
   theme: t,
 }: {
   index: number;
-  origin: number;
-  clock: Animated.Value;
   tint: string;
   held: boolean;
   lit: boolean;
@@ -34,7 +55,10 @@ function Keycap({
   theme: Theme;
 }) {
   const [travel] = useState(() => new Animated.Value(0));
+  const engaged = useRef(false);
   useEffect(() => {
+    if (!engaged.current && !held) return;
+    engaged.current = held;
     const motion = Animated.spring(travel, {
       ...spring,
       toValue: held ? 1 : 0,
@@ -45,14 +69,15 @@ function Keycap({
     return () => motion.stop();
   }, [travel, held]);
 
-  const d = distance(index, origin);
-  const lag = 0.01 + d * 0.079;
-  const flash = clock.interpolate({
-    inputRange: [0, lag, lag + 0.08, lag + 0.39, 1],
-    outputRange: [0, 0, d ? 0.83 : 1, 0, 0],
-  });
   const radius = bubble ? 50 : 14;
   const sunken = bubble && !lit;
+  const transform = useMemo(
+    () => [
+      { translateY: travel.interpolate({ inputRange: [0, 1], outputRange: [0, sunken ? 0 : 5] }) },
+      { scale: travel.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
+    ],
+    [travel, sunken],
+  );
   const face = lit ? tint : sunken ? '#161622' : '#434354';
   const dot = lit ? t.ink : tint;
   return (
@@ -69,24 +94,11 @@ function Keycap({
                 backgroundColor: face,
                 borderRadius: radius,
                 overflow: 'hidden',
-                transform: [
-                  {
-                    translateY: travel.interpolate({ inputRange: [0, 1], outputRange: [0, sunken ? 0 : 5] }),
-                  },
-                  { scale: travel.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }) },
-                ],
+                transform,
               },
             ]}
           >
-            <Animated.View
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: lit ? t.paper : tint,
-                  opacity: flash,
-                },
-              ]}
-            />
+            <Glow index={index} color={lit ? t.paper : tint} />
             {!sunken && (
               <View
                 style={{
@@ -131,9 +143,17 @@ function Keycap({
       </View>
     </View>
   );
-}
+});
 
-function Scope({ clock, note, colors }: { clock: Animated.Value; note: number; colors: string[] }) {
+const Scope = memo(function Scope({
+  clock,
+  note,
+  colors,
+}: {
+  clock: Animated.Value;
+  note: number;
+  colors: string[];
+}) {
   return (
     <View style={[row, { flex: 1, height: '100%', gap: 2 }]}>
       {Array.from({ length: 21 }, (_, i) => {
@@ -161,7 +181,7 @@ function Scope({ clock, note, colors }: { clock: Animated.Value; note: number; c
       })}
     </View>
   );
-}
+});
 
 export function Pads({ seed, theme: t, width, height }: ToyProps) {
   const [pads, setPads] = useState(() => freshPads(seed));
@@ -170,13 +190,16 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
   const [column, setColumn] = useState(0);
   const [clock] = useState(() => new Animated.Value(0));
   const stroke = useRef({ last: -1, seen: new Set<number>() });
-  const colors = palette(t);
+  const colors = useMemo(() => palette(t), [t]);
   const meter = clamp(height * 0.16, 57, 106);
   const w = width - 18,
     h = height - meter - 48 - 10 - 12;
   const bubble = pads.mode === '泡泡',
     scan = pads.mode === '扫频';
   const empty = !pads.lights.length;
+  const waves = useMemo(() => makeWaves(clock), [clock]);
+  const origin = scan ? column + Math.floor(rows / 2) * cols : note;
+  const ripple = useMemo(() => ({ origin, waves }), [origin, waves]);
   const count =
     pads.mode === '瞬亮' ? pads.strikes : bubble ? keys.length - pads.lights.length : pads.lights.length;
 
@@ -259,19 +282,19 @@ export function Pads({ seed, theme: t, width, height }: ToyProps) {
           onResponderTerminate={release}
         >
           <View pointerEvents="none" style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap' }}>
-            {keys.map((i) => (
-              <Keycap
-                key={i}
-                index={i}
-                origin={scan ? column + Math.floor(rows / 2) * cols : note}
-                clock={clock}
-                tint={colors[Math.floor(i / cols)]}
-                theme={t}
-                held={held === i}
-                bubble={bubble}
-                lit={pads.lights.includes(i) || (scan && column === i % cols) || (held === i && !bubble)}
-              />
-            ))}
+            <Ripple.Provider value={ripple}>
+              {keys.map((i) => (
+                <Keycap
+                  key={i}
+                  index={i}
+                  tint={colors[Math.floor(i / cols)]}
+                  theme={t}
+                  held={held === i}
+                  bubble={bubble}
+                  lit={pads.lights.includes(i) || (scan && column === i % cols) || (held === i && !bubble)}
+                />
+              ))}
+            </Ripple.Provider>
           </View>
         </View>
       </View>

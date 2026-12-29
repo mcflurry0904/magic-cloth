@@ -21,3 +21,9 @@ verify_mvp 通过，Ruff、18/18 Pytest、47 个布匹文件零违规、TSC 及 
 ## M3 · 离线复核与首包
 
 专项扫描无网络、链接、数据库、随机源或敏感信息命中。verify_mvp 再次全绿（18/18、47 文件、64/64、API +0），Jest 正常退出。复制既有原生归档到已忽略的 app/android，保留原归档，按 README 的离线短路径方案增量编译。Gradle 410 项中 389 项已是最新，JS bundle 重新生成。首包 25,114,796 字节，耗时 86.85 秒。aapt dump permissions 未发现 INTERNET，dump badging 仅 x86_64。首包 SHA-256 为 D19AFF182D12B897A2245D5E4D7C46C3FB57C0C6A0D7547721E391679194F572，日志在 workspace/runs/playground/first。
+
+## M4 · 三个版本实拍，两次改版复验
+
+新增 scripts/verify_playground_emulator.py 与 [本地图文报告](../reports/playground_showcase.md)。逐页检查原始 1080 × 2400 和 540 × 1200 预览。第一轮修整花面、牌底、画坊高光与触控范围，纠正换色测试点。第二轮完善印章位置、花瓣分层、滑动插值、键帽动画复用与手势、得分读数。第二包 25,115,840 字节，定稿 25,118,228 字节，均仅 x86_64，清单无 INTERNET。定稿 SHA-256 为 95F24E9DD1A3C26A31494379D6AE29CF84A0965CDE171412063CD8BAAC03F6EE。
+
+首轮大厅差分失败、进程查询超时以及一次独立复跑时系统桌面弹窗拦截输入均保留记录。改用 Windows 进程快照与前台窗口检查。replay 轮完整成功，8/8 COLD 与触控通过，7/7 复位通过，4 个加测、双主题切换与弹窗关闭通过。两次定稿的初始画面去除系统栏后逐像素一致。指定 logcat 异常为零，模拟器残留 0。两组定稿证据各 33 对 PNG，61 个本地链接验证有效。离线五关 18/18、47 文件、68/68、API +0，独立验收脚本 Ruff 通过。

@@ -59,10 +59,24 @@ export function draw(stroke: Stroke, p: Sample): Stroke {
 
   const phase = prev.phase + distance / (88 - 21 * clamp(speed / 2));
   const width = 0.42 * Math.min(40, prev.width) + 0.58 * (10 + 30 * clamp(speed / 1.8));
-  const next = { ...p, width, phase, color: mix(inks[ink], phase) };
+  // Fill gaps when Android coalesces move events during a fast flick.
+  const parts = brush === 0 ? Math.min(6, Math.ceil(distance / 15)) : 1;
+  const next = Array.from({ length: parts }, (_, i) => {
+    const u = (i + 1) / parts;
+    const hue = prev.phase + (phase - prev.phase) * u;
+    return {
+      x: prev.x + (p.x - prev.x) * u,
+      y: prev.y + (p.y - prev.y) * u,
+      t: prev.t + (p.t - prev.t) * u,
+      width: Math.min(prev.width, 40) * (1 - u) + width * u,
+      phase: hue,
+      color: mix(inks[ink], hue),
+    };
+  });
   // Decimate old samples in pairs instead of dropping the beginning of a long stroke.
-  const base = points.length < 112 ? points : points.filter((_, i) => i % 2 === 0 || i === points.length - 1);
-  return { ...stroke, points: [...base, next] };
+  const base =
+    points.length + parts <= 112 ? points : points.filter((_, i) => i % 2 === 0 || i === points.length - 1);
+  return { ...stroke, points: [...base, ...next] };
 }
 
 export function save(history: Stroke[], stroke: Stroke) {

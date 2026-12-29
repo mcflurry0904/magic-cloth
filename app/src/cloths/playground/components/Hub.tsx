@@ -6,7 +6,7 @@ import { Mark } from './Mark';
 
 export function Hub({ theme: t, height, width, open }: ToyProps & { open: (to: Toy) => void }) {
   const paints = [t.blue, t.mint, t.yellow, t.pink, t.orange, t.violet];
-  const size = Math.min(height * 0.132, width * 0.25);
+  const size = Math.min(height * 0.117, width * 0.23);
   return (
     <View style={{ flex: 1, gap: 10 }}>
       <Pressable

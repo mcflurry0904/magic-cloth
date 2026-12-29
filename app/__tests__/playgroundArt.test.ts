@@ -8,7 +8,7 @@ import {
   save,
   type Stroke,
 } from '../src/cloths/playground/toys/paint';
-import { imprint, momentum, opening, polar } from '../src/cloths/playground/toys/kaleidoscope';
+import { imprint, momentum, opening, polar, settle } from '../src/cloths/playground/toys/kaleidoscope';
 
 const down = { x: 150, y: 200, t: 50 };
 describe('ribbon studio', () => {
@@ -31,6 +31,15 @@ describe('ribbon studio', () => {
     for (const ink of inks) expect(mix(ink, ink.length)).toEqual(ink[0].toLowerCase());
   });
 
+  it('bridges coalesced ribbon events with bounded color steps and preserves endpoints', () => {
+    const end = { x: 270, y: 250, t: 150 };
+    const { points } = draw(newStroke(down, 0, 0), end);
+    expect(points).toHaveLength(7);
+    expect(points[3]).toMatchObject({ x: 210, y: 225, t: 100 });
+    expect(points[6]).toMatchObject(end);
+    expect(new Set(points.map((k) => k.color)).size).toBe(7);
+  });
+
   it('bounds long drags, replays in order and keeps each pen undoable', () => {
     let line = newStroke(down, 1, 2);
     for (let i = 1; i < 1000; i++) line = draw(line, { ...down, x: i % 2 ? 50 : 250, t: i * 80 });
@@ -49,6 +58,17 @@ describe('ribbon studio', () => {
 });
 
 describe('bloom mirror', () => {
+  it.each([6, 10, 14])('lands a %i-spoke wheel on its original axes in either direction', (count) => {
+    expect(settle(0, count)).toBeCloseTo(360 / count);
+    for (const spin of [-210, -85, -4, 37, 119, 210]) {
+      const degrees = settle(spin, count);
+      expect(Math.sign(degrees)).toBe(Math.sign(spin));
+      expect(Math.abs(degrees)).toBeLessThanOrEqual(180);
+      const steps = (degrees * count) / 360;
+      expect(steps).toBeCloseTo(Math.round(steps));
+    }
+  });
+
   it('loads a repeatable set of nested rosettes', () => {
     expect(opening(42)).toEqual(opening(42));
     expect(opening(42)).not.toEqual(opening(43));

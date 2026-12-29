@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { center, mono, row } from '../theme';
 import { Key } from '../components/Key';
 import { clamp, type Sample } from '../engine/motion';
@@ -12,7 +12,7 @@ const Link = memo(function Link({ a, b, mode }: { a: Knot; b: Knot; mode: number
   const angle = Math.atan2(dy, dx);
   const length = Math.hypot(dx, dy);
   const breadth = b.width;
-  function band(w: number, h: number, color: string, offset = 0, rotation = angle) {
+  function band(w: number, h: number, color: string, offset = 0, rotation = angle, zIndex = 0) {
     return (
       <View
         style={{
@@ -23,6 +23,7 @@ const Link = memo(function Link({ a, b, mode }: { a: Knot; b: Knot; mode: number
           left: (a.x + b.x - w) / 2 + Math.sin(angle) * offset,
           top: (a.y + b.y - h) / 2 - Math.cos(angle) * offset,
           backgroundColor: color,
+          zIndex,
           transform: [{ rotate: rotation + 'rad' }],
         }}
       />
@@ -48,9 +49,9 @@ const Link = memo(function Link({ a, b, mode }: { a: Knot; b: Knot; mode: number
     );
   return (
     <>
-      {band(length + breadth * 1.62, breadth * 1.62, b.color + '1E')}
-      {band(length + breadth, breadth, b.color)}
-      {band(length + 4, 3, '#FFFFFF96', breadth * 0.22)}
+      {band(length + breadth * 1.45, breadth * 1.45, b.color + '21')}
+      {band(length + breadth, breadth, b.color, 0, angle, 1)}
+      {band(length + 4, 3.2, '#FFFFFFBE', 0, angle, 2)}
     </>
   );
 });
@@ -75,7 +76,7 @@ const Line = memo(function Line({ stroke }: { stroke: Stroke }) {
     );
   };
   return (
-    <>
+    <View collapsable={false} style={StyleSheet.absoluteFill}>
       {(points.length === 1 || p.width > 35) && (
         <>
           {halo(1.6, p.color + '21')}
@@ -86,17 +87,42 @@ const Line = memo(function Line({ stroke }: { stroke: Stroke }) {
         </>
       )}
       {points.map((b, i) => (i === 0 ? null : <Link key={i} a={points[i - 1]} b={b} mode={brush} />))}
-    </>
+    </View>
   );
 });
+
+function Ripple({ x, y }: Sample) {
+  const [pulse] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const wave = Animated.timing(pulse, { toValue: 1, duration: 520, useNativeDriver: true });
+    wave.start();
+    return () => wave.stop();
+  }, [pulse]);
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        left: x - 46,
+        top: y - 46,
+        width: 92,
+        height: 92,
+        borderRadius: 46,
+        borderWidth: 2,
+        borderColor: 'white',
+        opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.18, 1.8] }) }],
+      }}
+    />
+  );
+}
 
 function sampleRibbon(width: number, height: number, brush: number, ink: number): Stroke {
   const points = Array.from({ length: 89 }, (_, i) => {
     const u = i / 88;
     const a = u * 2 * Math.PI;
     return {
-      x: width * (0.5 - 0.33 * Math.cos(1.54 * a) * Math.sin(Math.PI * u)),
-      y: height * (0.17 + u * 0.66 - 0.09 * Math.sin(a * 2)),
+      x: width * (0.5 - 0.33 * Math.cos(1.5 * a)),
+      y: height * (0.18 + u * 0.64 + 0.125 * Math.sin(a * 1.5)),
       t: i * 15,
       color: mix(inks[ink], u * 6),
       phase: u * 6,
@@ -211,6 +237,7 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
             <Line key={i} stroke={s} />
           ))}
           {current && <Line stroke={current} />}
+          {current && <Ripple {...current.points[0]} />}
         </View>
       </View>
       <View style={[row, { height: 48, justifyContent: 'space-evenly' }]}>
@@ -228,9 +255,9 @@ export function Canvas({ theme: t, width, height }: ToyProps) {
                 width: 52,
                 height: 46,
                 borderRadius: 23,
-                backgroundColor: t.paper,
+                backgroundColor: i === 4 ? t.dark : t.paper,
                 borderWidth: 2.5,
-                borderColor: ink === i ? t.ink : t.paper,
+                borderColor: ink === i ? (i === 4 ? t.blue : t.ink) : t.paper,
               },
             ]}
           >

@@ -36,3 +36,10 @@ export function imprint(rings: Petal[], petal: Petal) {
 export function momentum(before: Petal, next: Petal, ms: number) {
   return clamp((next.angle - before.angle) / Math.max(12, ms), -1.4, 1.4) * 150;
 }
+
+// Land on a spoke so the next gesture can zero the native driver without a visual jump.
+export function settle(spin: number, count: number) {
+  const pitch = 360 / count;
+  const steps = clamp(Math.round(Math.abs(spin) / pitch), 1, count / 2);
+  return (spin < 0 ? -1 : 1) * steps * pitch;
+}

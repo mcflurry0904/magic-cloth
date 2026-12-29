@@ -185,7 +185,7 @@ const Field = memo(function Field({
   response: Arcade['response'];
   theme: Theme;
   size: number;
-  strike: React.Dispatch<React.SetStateAction<Arcade>>;
+  strike: (index: number) => void;
 }) {
   const [shake] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -221,7 +221,7 @@ const Field = memo(function Field({
             accessibilityLabel={
               kind ? { mint: '笑脸', trap: '红叉', gold: '金星', bolt: '双击' }[kind] : '空位'
             }
-            onPressIn={() => strike((s) => hit(s, i))}
+            onPressIn={() => strike(i)}
             style={({ pressed }) => [
               center,
               {
@@ -276,11 +276,19 @@ const Field = memo(function Field({
 });
 
 export function Whack({ seed, theme: t, height, width }: ToyProps) {
-  const [game, setGame] = useState(() => freshRound(seed));
-  const { active, points, best, left, combo, fuse, field, wave, armed, response } = game;
+  const [game, setGame] = useState(() => ({ ...freshRound(seed), delta: 0 }));
+  const { active, points, best, left, combo, fuse, field, wave, armed, response, delta } = game;
+  const strike = React.useCallback((index: number) => {
+    setGame((previous) => {
+      const next = hit(previous, index);
+      return { ...next, delta: next.points - previous.points };
+    });
+  }, []);
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => setGame(tick), 1000 / ticksPerSecond);
+    const timer = setInterval(() => {
+      setGame((s) => ({ ...tick(s), delta: s.delta }));
+    }, 1000 / ticksPerSecond);
     return () => clearInterval(timer);
   }, [active]);
   const top = clamp(height * 0.155, 72, 100);
@@ -292,7 +300,28 @@ export function Whack({ seed, theme: t, height, width }: ToyProps) {
         style={[row, { height: top, borderRadius: 24, backgroundColor: t.yellow, paddingHorizontal: 20 }]}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[heavy, { fontSize: 13, color: t.ink }]}>得分</Text>
+          <View style={[row, { gap: 8 }]}>
+            <Text style={[heavy, { fontSize: 13, color: t.ink }]}>得分</Text>
+            {delta !== 0 && (
+              <Text
+                style={[
+                  mono,
+                  {
+                    position: 'absolute',
+                    left: 35,
+                    width: 54,
+                    fontSize: 15,
+                    textAlign: 'center',
+                    borderRadius: 8,
+                    color: t.paper,
+                    backgroundColor: delta > 0 ? t.ink : '#AD2433',
+                  },
+                ]}
+              >
+                {delta > 0 ? '+' + delta : '−' + Math.abs(delta)}
+              </Text>
+            )}
+          </View>
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
@@ -344,7 +373,7 @@ export function Whack({ seed, theme: t, height, width }: ToyProps) {
           </View>
           <Text style={[mono, { color: t.yellow, fontSize: 19 }]}>×{multiplier(combo)}</Text>
         </View>
-        <Field {...{ field, wave, armed, response, size }} theme={t} strike={setGame} />
+        <Field {...{ field, wave, armed, response, size }} theme={t} strike={strike} />
         {left === 0 && (
           <View style={[StyleSheet.absoluteFill, center, { backgroundColor: '#12121CED', borderRadius: 27 }]}>
             <Gem kind="gold" size={84} theme={t} />
@@ -353,7 +382,7 @@ export function Whack({ seed, theme: t, height, width }: ToyProps) {
             </Text>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setGame(freshRound(seed, best))}
+              onPress={() => setGame({ ...freshRound(seed, best), delta: 0 })}
               style={({ pressed }) => [
                 center,
                 { width: 165, height: 54, backgroundColor: pressed ? t.paper : t.mint, borderRadius: 27 },
