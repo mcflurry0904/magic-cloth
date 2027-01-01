@@ -77,7 +77,7 @@
 
 ## 4. 历史记录 · demo_social 视觉质检前后对比（静态兜底 vs 真实 `android_emulator_adb`）
 
-- 详细报告见 [visual_check.md](file:///C:/repo/magic-cloth/reports/visual_check.md)
+- 详细报告见 [visual_check.md](visual_check.md)
 
 | 页面 | 前一轮静态兜底 VLM 得分 | 本轮真模拟器 `android_emulator_adb` 得分（离线结构/配色评测） | 主要修复项 |
 | --- | ---: | ---: | --- |

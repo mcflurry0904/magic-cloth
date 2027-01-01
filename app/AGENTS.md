@@ -1,41 +1,65 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# `app/` 开发与红线规范
 
-## Expo has changed — do not trust your training data
+本目录是 Magic Cloth 的 React Native 单壳底座（Expo SDK 58 + React Native 0.88 + TypeScript 6 + Jest 30）。所有前端界面、路由状态与随机弹窗都在本地纯内存中运行。
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+## 技术栈与目录结构
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+- 包管理器使用 **`npm`**（存在 `package-lock.json`，**不要使用 `bunx`**）。
+- **没有使用 `expo-router` 或 `src/app/`**。实际入口与路由结构如下：
+  - `App.tsx`：应用入口，首行调用 `installNetworkGuard(true)` 后渲染 `HostShell`。
+  - `src/host/HostShell.tsx`：单壳容器，负责布匹启动列表、Deep Link 解析（`magiccloth://open/<id>?seed=<n>&route=<route>&chrome=<0|1>`）及一键确定性重置。
+  - `src/host/registry.ts`：布匹注册表与 Deep Link 参数解析器。
+  - `src/host/networkGuard.ts`：运行时网络熔断器（硬拦截 `fetch`、`XMLHttpRequest`、`WebSocket`，抛出 `VoidNetworkBlockedError`）。
+  - `src/void-kit/ClothRouter.tsx`：多页面布匹的轻量内存路由、Tab 栏、加载层与硬件返回键处理。
+  - `src/void-kit/`：`seededRng.ts`、`fakeDelay.ts`、`memoryStore.ts`、`PopupOverlay.tsx`。
+  - `src/cloths/index.ts`：静态注册清单（`_template`、`demo_social`、`qq`、`playground`）。
 
-## Commands
+## 常用与校验命令
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+在 `C:\repo\magic-cloth\app` 下使用 `pwsh` 执行：
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+```powershell
+npm install                     # 安装依赖（勿用 bunx）
+npx expo start                  # 启动本地 Metro 调试服务
+npx tsc --noEmit                # TypeScript 类型检查
+npm test -- --watchAll=false    # 运行全部 Jest 单元测试
 ```
 
-Run lint and typecheck before declaring any task done.
+在仓库根目录 `C:\repo\magic-cloth` 运行全量门禁（包含静态红线扫描、`tsc` 与 Jest）：
 
-## Navigation & Routing
+```powershell
+.\scripts\verify_mvp.ps1
+```
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+## Android 本地离线 Release 构建
 
-## Building with EAS
+本项目使用**本地离线 Gradle 构建**，**不使用 EAS 云端构建**（`eas build`）。
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+- `app.json` 已配置 `scheme: "magiccloth"`、`package: "com.magiccloth.host"` 并禁用 `android.permission.INTERNET`。
+- 如需重新生成原生工程目录，执行 `npx expo prebuild --platform android --no-install`；不要手改生成的 `android/` 目录内部文件。
+- Windows 下 Ninja 易受 260 字符 `MAX_PATH` 限制失败，构建 Release APK 时必须从 `app\android` 挂载根目录的短路径脚本 `..\..\scripts\android-short-path.gradle`：
 
-## Rules
+```powershell
+$env:NODE_ENV = "production"
+$env:EXPO_OFFLINE = "1"
+Push-Location app
+try {
+    if (!(Test-Path android)) { npx expo prebuild --platform android --no-install }
+    Set-Location android
+    .\gradlew.bat :app:assembleRelease --offline --no-daemon --max-workers=4 "-PreactNativeArchitectures=x86_64" --init-script ..\..\scripts\android-short-path.gradle
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    New-Item -ItemType Directory -Force ..\..\workspace\builds | Out-Null
+    Copy-Item app\build\outputs\apk\release\app-release.apk ..\..\workspace\builds\magic-cloth-x86_64.apk
+} finally { Pop-Location }
+```
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+## 强制红线规则
+
+1. **网络熔断不得旁路**：`App.tsx` 必须在首行导入并执行 `src/host/networkGuard.ts`；严禁移除或削弱对 `fetch`、`XMLHttpRequest`、`WebSocket` 的拦截。
+2. **`redline_gate` 合规**：`src/cloths/<id>/` 下的所有 `.ts` / `.tsx` / `.js` / `.jsx` / `.json` 文件必须零违规通过 `pipeline/common/redline_gate.py`：
+   - 禁止非确定性调用：`Math.random()`、`Date.now()`、`new Date()`（统一用 `src/void-kit/seededRng.ts`）。
+   - 禁止任何网络库导入（`axios`、`ky`、`socket.io`、`swr`、`@tanstack/react-query` 等）与网络 API（`fetch(`、`XMLHttpRequest`、`WebSocket`、`EventSource`、`navigator.sendBeacon`）。
+   - 禁止任何外部 URL（`http://`、`https://`、`ws://`、`wss://`）。
+   - 禁止本地数据库与持久化存储（`sqlite`、`realm`、`mmkv`、`async-storage`、`indexedDB` 等）。
+3. **纯内存确定性重置**：所有布匹状态仅保存在内存中（推荐通过 `ClothRouter` + `memoryStore.ts`），当 `seed` 或 `resetNonce` 变化时必须完整重置。
+4. **交付前必跑**：每次改动后必须通过 `npx tsc --noEmit`、`npm test -- --watchAll=false` 与根目录 `.\scripts\verify_mvp.ps1`。
