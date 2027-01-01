@@ -133,7 +133,7 @@ function sampleRibbon(width: number, height: number, brush: number, ink: number)
   return { id: 0, holdStart: 0, points, brush, ink };
 }
 
-export function Canvas({ theme: t }: ToyProps) {
+export function Canvas({ theme: t, paused }: ToyProps) {
   const [history, setHistory] = useState<Stroke[]>([]);
   const [brush, select] = useState(0);
   const [ink, tint] = useState(0);
@@ -153,10 +153,13 @@ export function Canvas({ theme: t }: ToyProps) {
     hold.current = null;
   }
   useEffect(() => stop, []);
+  useEffect(() => {
+    if (paused) stop();
+  }, [paused]);
   const total = history.reduce((sum, s) => sum + s.points.length, 0);
   const playing = limit !== null;
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || paused) return;
     const id = setInterval(
       () => {
         setLimit((n) => (n == null || n >= total ? null : n + Math.max(1, Math.ceil(total / 60))));
@@ -164,18 +167,19 @@ export function Canvas({ theme: t }: ToyProps) {
       Math.min(240, Math.max(26, 1400 / Math.max(1, total))),
     );
     return () => clearInterval(id);
-  }, [playing, total]);
+  }, [playing, total, paused]);
 
   function point({ nativeEvent: e }: GestureResponderEvent): Sample {
     return { x: clamp(e.locationX, 0, width), y: clamp(e.locationY, 0, height), t: e.timestamp };
   }
   function extend(p: Sample) {
-    if (!stroke.current) return;
+    if (!stroke.current || paused) return;
     stroke.current = draw(stroke.current, p);
     if (stroke.current.points.length > 1) stop();
     setCurrent(stroke.current);
   }
   function start(e: GestureResponderEvent) {
+    if (paused) return;
     stop();
     setDemo(false);
     setLimit(null);

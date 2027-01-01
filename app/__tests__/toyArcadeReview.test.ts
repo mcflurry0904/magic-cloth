@@ -120,6 +120,34 @@ describe('Pads responder', () => {
     key.unmount();
     ui.unmount();
   });
+
+  it('pauses scan beats and ignores touches while paused, then resumes cleanly', () => {
+    let paused = false;
+    const ui = mount(() => Pads({ ...props, paused }));
+    const surface = () => nodes(ui.render()).find((n) => n.props.onLayout)!.props;
+    const origin = () => nodes(ui.render()).find((n) => n.props.value?.waves)!.props.value.origin;
+    nodes(ui.render())
+      .find((n) => n.props.label === '扫频')!
+      .props.onPress();
+    surface().onLayout(layout(250, 300));
+    expect(origin()).toBe(15);
+    jest.advanceTimersByTime(260);
+    expect(origin()).toBe(16);
+
+    paused = true;
+    ui.render();
+    surface().onResponderGrant(touch(8, 9));
+    expect(origin()).toBe(16);
+    jest.advanceTimersByTime(2600);
+    expect(origin()).toBe(16);
+
+    paused = false;
+    ui.render();
+    jest.advanceTimersByTime(260);
+    expect(origin()).toBe(17);
+    ui.unmount();
+    expect(jest.getTimerCount()).toBe(0);
+  });
 });
 
 it.each([320, 367.5])('keeps the four grid margins symmetric at width %s', (width) => {

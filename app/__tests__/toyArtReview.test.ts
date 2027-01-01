@@ -126,3 +126,38 @@ it.each(['花瓣', '羽片', '珍珠'])('applies %s to every ring and the next b
   );
   ui.unmount();
 });
+
+it('pauses and resumes canvas replay and ignores new strokes while paused', () => {
+  let paused = false;
+  const ui = mount(() => Canvas({ ...props, paused }));
+  const all = () => nodes(ui.render());
+  const field = () => all().find((item) => item.props.onResponderGrant)!.props;
+  const labelText = () =>
+    all().find((item) => typeof item.props.children === 'string' && /^(试一笔|回放中|笔迹)/.test(item.props.children))!
+      .props.children;
+  field().onLayout(layout(300, 160));
+
+  field().onResponderGrant(touch(20, 20, 0));
+  field().onResponderMove(touch(200, 100, 120));
+  field().onResponderRelease(touch(200, 100, 120));
+  expect(labelText()).toBe('笔迹 01');
+
+  all()
+    .find((item) => item.props.label === '▶  重放')!
+    .props.onPress();
+  expect(labelText()).toBe('回放中');
+
+  paused = true;
+  ui.render();
+  field().onResponderGrant(touch(40, 40, 200));
+  expect(all().filter((item) => item.props.stroke)).toHaveLength(0);
+  jest.advanceTimersByTime(5000);
+  expect(labelText()).toBe('回放中');
+
+  paused = false;
+  ui.render();
+  jest.advanceTimersByTime(2000);
+  expect(labelText()).toBe('笔迹 01');
+  ui.unmount();
+  expect(jest.getTimerCount()).toBe(0);
+});

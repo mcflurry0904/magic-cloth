@@ -40,26 +40,42 @@ $env:PYTHONPATH = $pipelineDir
 $env:npm_config_offline = 'true'
 $env:EXPO_OFFLINE = '1'
 
-Write-Host "=== [1/5] Python Ruff Lint ===" -ForegroundColor Cyan
+Write-Host "=== [1/7] Provider Ruff Lint ===" -ForegroundColor Cyan
+& (Join-Path $venvScripts 'ruff.exe') check `
+    --config (Join-Path $pipelineDir 'pyproject.toml') `
+    (Join-Path $repoRoot 'service') `
+    (Join-Path $repoRoot 'tests')
+if ($LASTEXITCODE -ne 0) { throw "Provider ruff check failed (exit $LASTEXITCODE)" }
+
+Write-Host "=== [2/7] Provider Offline Pytest ===" -ForegroundColor Cyan
+Push-Location $repoRoot
+try {
+    & (Join-Path $venvScripts 'python.exe') -m pytest -v (Join-Path $repoRoot 'tests\test_provider_service.py')
+    if ($LASTEXITCODE -ne 0) { throw "Provider pytest failed (exit $LASTEXITCODE)" }
+} finally {
+    Pop-Location
+}
+
+Write-Host "=== [3/7] Python Ruff Lint ===" -ForegroundColor Cyan
 & (Join-Path $venvScripts 'ruff.exe') check $pipelineDir
 if ($LASTEXITCODE -ne 0) { throw "Ruff check failed (exit $LASTEXITCODE)" }
 
-Write-Host "=== [2/5] Python Offline Pytest ===" -ForegroundColor Cyan
+Write-Host "=== [4/7] Python Offline Pytest ===" -ForegroundColor Cyan
 & (Join-Path $venvScripts 'pytest.exe') (Join-Path $pipelineDir 'tests') -v
 if ($LASTEXITCODE -ne 0) { throw "Pytest failed (exit $LASTEXITCODE)" }
 
-Write-Host "=== [3/5] Static Redline Gate (all cloths) ===" -ForegroundColor Cyan
+Write-Host "=== [5/7] Static Redline Gate (all cloths) ===" -ForegroundColor Cyan
 & (Join-Path $venvScripts 'python.exe') -m common.redline_gate `
     (Join-Path $repoRoot 'app\src\cloths')
 if ($LASTEXITCODE -ne 0) { throw "Redline gate failed (exit $LASTEXITCODE)" }
 
-Write-Host "=== [4/5] React Native TypeScript Check (tsc --noEmit) ===" -ForegroundColor Cyan
+Write-Host "=== [6/7] React Native TypeScript Check (tsc --noEmit) ===" -ForegroundColor Cyan
 Push-Location $appDir
 try {
     & npx tsc --noEmit
     if ($LASTEXITCODE -ne 0) { throw "TypeScript check failed (exit $LASTEXITCODE)" }
 
-    Write-Host "=== [5/5] React Native Jest Unit Tests ===" -ForegroundColor Cyan
+    Write-Host "=== [7/7] React Native Jest Unit Tests ===" -ForegroundColor Cyan
     & npm test -- --watchAll=false
     if ($LASTEXITCODE -ne 0) { throw "Jest tests failed (exit $LASTEXITCODE)" }
 } finally {
@@ -74,5 +90,5 @@ if ($delta -ne 0) {
 }
 
 Write-Host ""
-Write-Host "[VERIFY MVP PASSED] All 5 offline gates succeeded (API calls delta: 0)." -ForegroundColor Green
+Write-Host "[VERIFY MVP PASSED] All 7 offline gates succeeded (API calls delta: 0)." -ForegroundColor Green
 exit 0

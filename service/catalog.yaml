@@ -1,0 +1,79 @@
+cloths:
+  - cloth_id: qq
+    label: QQ 社交布
+    routes: [messages, add_friend, search, chat, contacts]
+    default_route: messages
+    skills:
+      - skill: send_message
+        label: 发送私信
+        parameters:
+          type: object
+          properties:
+            target: {type: string}
+            text: {type: string}
+          required: [target, text]
+          additionalProperties: false
+      - skill: like_latest_post
+        label: 点赞最新动态
+        parameters:
+          type: object
+          properties:
+            target: {type: string}
+          required: [target]
+          additionalProperties: false
+
+  - cloth_id: playground
+    label: 掌上交互玩具箱
+    routes: [hub, canvas, pads, whack, cards, grid2048, fidget, bloom]
+    default_route: hub
+    params_schema:
+      type: object
+      properties:
+        theme: {type: string, enum: [studio, pool, plum]}
+        chaos: {type: string, enum: ["0", "1"]}
+      additionalProperties: false
+    skills:
+      - skill: play_whack
+        label: 追光打地鼠连击
+        parameters:
+          type: object
+          properties:
+            rounds: {type: integer, minimum: 1}
+          required: [rounds]
+          additionalProperties: false
+      - skill: swipe_cards
+        label: 海报滑滑乐连滑
+        parameters:
+          type: object
+          properties:
+            count: {type: integer, minimum: 1}
+          required: [count]
+          additionalProperties: false
+      - skill: draw_canvas
+        label: 画坊连续轨迹绘制
+        parameters:
+          type: object
+          properties:
+            strokes: {type: integer, minimum: 1}
+          required: [strokes]
+          additionalProperties: false
+
+  - cloth_id: demo_social
+    label: 通用社交信息流
+    routes: [feed, detail, messages, profile]
+    default_route: feed
+    skills:
+      - skill: browse_feed
+        label: 浏览并点赞
+        parameters:
+          type: object
+          properties:
+            count: {type: integer, minimum: 1}
+          required: [count]
+          additionalProperties: false
+
+  - cloth_id: _template
+    label: 基础样板布
+    routes: [feed, detail]
+    default_route: feed
+    internal: true

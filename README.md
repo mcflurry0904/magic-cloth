@@ -31,6 +31,9 @@ magic-cloth/
 │   ├── src/host/             # networkGuard（硬封死 fetch/XHR/WebSocket）、registry、HostShell
 │   ├── src/void-kit/         # seededRng、fakeDelay、memoryStore、PopupOverlay
 │   └── src/cloths/           # _template、demo_social、qq、playground
+├── service/                  # 宿主机 Magic Cloth Provider v1、目录与 ADB / mock 后端
+├── config/service.yaml       # Provider 监听地址、Weaver 与机位绑定
+├── tests/                    # Provider 离线契约测试
 ├── scripts/verify_mvp.ps1    # 零 API 消耗的一键离线复验脚本
 └── reports/                  # 视觉质检报告 visual_check.md 与总汇报 mvp_summary.md
 ```
@@ -70,6 +73,61 @@ cd ..
 3. `redline_gate` 静态红线扫描全部布匹
 4. `app/` 的 `npx tsc --noEmit`
 5. `app/` 的 `npm test -- --watchAll=false`（含 `fetch` / `XMLHttpRequest` / `WebSocket` 运行时熔断断言）
+
+## 宿主机 Magic Cloth Provider v1
+
+在仓库根目录使用上面的 Python 虚拟环境。只有宿主机上的 Python 进程收发 HTTP 请求。手机端沿用离线 Deep Link，无需模型凭证。
+
+```powershell
+$py = ".\pipeline\.venv\Scripts\python.exe"
+uv pip install --python $py -r service\requirements.txt
+& $py -m service serve --port 8795 --weaver-url http://127.0.0.1:8790
+```
+
+默认监听 `127.0.0.1:8795`，向 Weaver 的 `/api/v1/cloths/providers/register` 上报四块布和八个机位。Weaver 离线时仍可挂载，服务按 1、2、5 秒退避，之后每 5 秒重试。租期默认 30 秒，心跳间隔默认 10 秒，必须小于租期的一半。心跳返回 404 时立即重注册。按 Ctrl+C 退出时最多等待 2 秒注销。
+
+无 Weaver、无设备时，可用默认 mock 配置执行 `& $py -m service serve --no-register`。在另一个 PowerShell 窗口试挂载。
+
+```powershell
+$url = 'http://127.0.0.1:8795'
+Invoke-RestMethod "$url/health"
+Invoke-RestMethod "$url/api/v1/cloths"
+$slot = "$url/api/v1/slots/phone_01"
+$body = '{"cloth_id":"playground","route":"whack","seed":42,"params":{"theme":"pool","chaos":"1"}}'
+Invoke-RestMethod "$slot/mount" -Method Post -ContentType application/json -Body $body
+Invoke-RestMethod "$url/api/v1/slots"
+Invoke-RestMethod "$slot/unmount" -Method Post
+```
+
+挂载只需传 `cloth_id`，缺省使用该布的 `default_route`、种子 `42` 和空参数。示例生成 `magiccloth://open/playground?seed=42&route=whack&chrome=0&chaos=1&theme=pool`。机位列表中已挂载的条目与挂载响应相同，空闲条目包含 `slot_id`、`backend` 和 `mounted: false`。状态只保存在内存中，重启后清空。
+
+### 机位与目录
+
+默认 [config/service.yaml](config/service.yaml) 将 `phone_01` 至 `phone_08` 绑定为 mock。使用已安装离线 Release 的设备或 `magic_cloth_api35` 时，确保 `adb` 在 PATH 中，按 `adb devices` 显示的序列号替换第一个绑定，其余机位可保留原配置。
+
+```yaml
+default_backend: mock
+slot_bindings:
+  phone_01:
+    backend: adb
+    serial: emulator-5554
+    package: com.magiccloth.host
+    timeout_s: 15
+    force_stop_on_unmount: true
+  phone_02: {backend: mock}
+```
+
+- `default_backend: mock` 允许按需挂载未列出的机位。设置为 `null` 后仅允许已配置机位。注册时只上报显式绑定的机位 ID。
+- ADB 挂载调用 `am start -W`，卸载默认执行 `am force-stop`。设置 `force_stop_on_unmount: false` 可只清除记录。未知布匹或严格模式下的未知机位返回 404，非法路由或参数返回 422，ADB 失败返回 502 并保留上次成功状态。
+- 命令行参数优先于环境变量和 YAML。用 `--config FILE` 选择配置，环境变量使用 `MAGIC_CLOTH_` 加大写字段名，例如 `MAGIC_CLOTH_PORT` 和 `MAGIC_CLOTH_WEAVER_URL`。`MAGIC_CLOTH_SLOT_BINDINGS` 接收完整 JSON 对象。默认按监听地址和端口生成上报地址，跨主机时用 `--base-url` 指定 Weaver 可访问的地址。服务没有身份验证，请仅在可信环境开放。
+- [service/catalog.yaml](service/catalog.yaml) 同时用于注册和 `GET /api/v1/cloths`。已在 App 中实现的新布只需在清单中增加条目并重启 Provider。启动时校验 `app/src/cloths/<cloth_id>`、路由和 JSON Schema。`_template` 以 `internal: true` 展示。布匹的 `params_schema` 限定 Deep Link 字符串参数，技能的 `skill`、`label`、`parameters` 描述 Weaver 可用的宏及其 JSON Schema。Provider 仅负责挂载和卸载。
+
+Provider 单独复验，全部使用进程内 HTTP 和模拟 ADB。
+
+```powershell
+.\pipeline\.venv\Scripts\ruff.exe check --config pipeline\pyproject.toml service tests
+.\pipeline\.venv\Scripts\python.exe -m pytest -v tests\test_provider_service.py
+```
 
 ## 接入真实手机录屏 `.mp4` 跑全链路
 

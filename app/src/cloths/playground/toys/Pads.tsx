@@ -185,7 +185,7 @@ const Scope = memo(function Scope({
   );
 });
 
-export function Pads({ seed, theme: t, height }: ToyProps) {
+export function Pads({ seed, theme: t, height, paused }: ToyProps) {
   const [pads, setPads] = useState(() => freshPads(seed));
   const [held, setHeld] = useState(-1);
   const [note, setNote] = useState<number | null>(null);
@@ -205,22 +205,22 @@ export function Pads({ seed, theme: t, height }: ToyProps) {
     pads.mode === '瞬亮' ? pads.strikes : bubble ? keys.length - pads.lights.length : pads.lights.length;
 
   useEffect(() => {
-    if (!scan) return;
+    if (!scan || paused) return;
     const timer = setInterval(() => {
       setNote(null);
       setColumn((c) => (c + 1) % cols);
     }, 260);
     return () => clearInterval(timer);
-  }, [scan]);
+  }, [scan, paused]);
 
   useEffect(() => {
-    if (!bubble || !empty) return;
+    if (!bubble || !empty || paused) return;
     const timer = setTimeout(() => setPads((s) => ({ ...s, lights: [...keys] })), 720);
     return () => clearTimeout(timer);
-  }, [bubble, empty]);
+  }, [bubble, empty, paused]);
 
   useEffect(() => {
-    if (!pads.strikes && !scan) return;
+    if (paused || (!pads.strikes && !scan)) return;
     clock.setValue(0);
     const wave = Animated.timing(clock, {
       toValue: 1,
@@ -230,10 +230,10 @@ export function Pads({ seed, theme: t, height }: ToyProps) {
     });
     wave.start();
     return () => wave.stop();
-  }, [clock, pads.strikes, scan, column]);
+  }, [clock, pads.strikes, scan, column, paused]);
 
   function touch({ nativeEvent: e }: GestureResponderEvent) {
-    if (!surface.ready) return;
+    if (!surface.ready || paused) return;
     const id = padAt(e.locationX, e.locationY, surface.width, surface.height);
     const current = stroke.current;
     if (id === current.last) return;

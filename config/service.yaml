@@ -1,0 +1,28 @@
+# 宿主机监听地址。跨主机部署时，base_url 填 Weaver 能访问的完整服务地址。
+host: 127.0.0.1
+port: 8795
+base_url: null
+provider_id: magic-cloth-local
+name: Magic Cloth Local
+weaver_url: http://127.0.0.1:8790
+ttl_sec: 30
+heartbeat_interval_s: 10
+
+# 未列出的机位默认使用 mock。改成 null 时严格限制为下方列出的机位。
+default_backend: mock
+slot_bindings:
+  # 混合模式示例：用下面的注释块替换 phone_01 的 mock 配置。
+  # phone_01:
+  #   backend: adb
+  #   serial: emulator-5554
+  #   package: com.magiccloth.host
+  #   timeout_s: 15
+  #   force_stop_on_unmount: true
+  phone_01: {backend: mock}
+  phone_02: {backend: mock}
+  phone_03: {backend: mock}
+  phone_04: {backend: mock}
+  phone_05: {backend: mock}
+  phone_06: {backend: mock}
+  phone_07: {backend: mock}
+  phone_08: {backend: mock}

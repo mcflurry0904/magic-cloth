@@ -92,59 +92,100 @@ const Pegs = memo(function Pegs({
 type Status = { hits: number; lit: number; rolling: boolean; landedWith?: Settings };
 const idle: Status = { hits: 0, lit: -1, rolling: false };
 
-function useMarbles(controls: Settings, serial: number, scale: number, h: number, ready: boolean) {
+function useMarbles(
+  controls: Settings,
+  serial: number,
+  scale: number,
+  h: number,
+  ready: boolean,
+  paused?: boolean,
+) {
   const [status, show] = useState(idle);
   const [track] = useState(() => Array.from({ length: 7 }, () => new Animated.ValueXY()));
   const latest = useRef(controls);
   const launched = useRef(0);
+  const flight = useRef<{
+    ball: Ball;
+    history: Ball[];
+    visible: Status;
+    elapsed: number;
+    last: number;
+    obstacles: ReturnType<typeof posts>;
+  } | null>(null);
   useLayoutEffect(() => {
     latest.current = controls;
   }, [controls]);
 
   useLayoutEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      flight.current = null;
+      return;
+    }
     if (launched.current === serial) {
       // A resize invalidates the old walls, but must never launch a second ball.
+      flight.current = null;
       show(idle);
       return;
     }
     launched.current = serial;
     const obstacles = posts(h);
-    let ball = shoot(latest.current, h);
+    const ball = shoot(latest.current, h);
     const history: Ball[] = track.map(() => ball);
-    let visible = { ...idle, rolling: true };
-    let elapsed = 0,
-      last = 0;
-    const move = (p: Ball, i: number) => track[i].setValue({ x: p.x * scale, y: p.y * scale });
-    history.forEach(move);
+    const visible = { ...idle, rolling: true };
+    history.forEach((p, i) => track[i].setValue({ x: p.x * scale, y: p.y * scale }));
+    flight.current = {
+      ball,
+      history,
+      visible,
+      elapsed: 0,
+      last: 0,
+      obstacles,
+    };
     show(visible);
+  }, [serial, h, scale, ready, track]);
+
+  useLayoutEffect(() => {
+    if (!ready || paused) return;
+    const sim = flight.current;
+    if (!sim || !sim.visible.rolling) return;
+    sim.last = 0;
+    const move = (p: Ball, i: number) => track[i].setValue({ x: p.x * scale, y: p.y * scale });
     let handle = requestAnimationFrame(tick);
     function tick(time: number) {
-      elapsed += last ? Math.min(0.065, (time - last) / 1000) : STEP;
-      last = time;
-      while (elapsed >= STEP) {
-        ball = integrate(ball, latest.current, h, obstacles);
-        elapsed -= STEP;
+      const active = flight.current;
+      if (!active) return;
+      active.elapsed += active.last ? Math.min(0.065, (time - active.last) / 1000) : STEP;
+      active.last = time;
+      while (active.elapsed >= STEP) {
+        active.ball = integrate(active.ball, latest.current, h, active.obstacles);
+        active.elapsed -= STEP;
       }
-      history.pop();
-      history.unshift(ball);
-      history.forEach(move);
+      active.history.pop();
+      active.history.unshift(active.ball);
+      active.history.forEach(move);
 
       // Motion only touches Animated values. React paints discrete score and light changes.
-      const lit = ball.rolling && ball.age - ball.timeHit < 0.14 ? ball.lastHit : -1;
-      if (ball.hits !== visible.hits || lit !== visible.lit || !ball.rolling) {
-        visible = {
-          hits: ball.hits,
+      const lit =
+        active.ball.rolling && active.ball.age - active.ball.timeHit < 0.14
+          ? active.ball.lastHit
+          : -1;
+      if (active.ball.hits !== active.visible.hits || lit !== active.visible.lit || !active.ball.rolling) {
+        active.visible = {
+          hits: active.ball.hits,
           lit,
-          rolling: ball.rolling,
-          landedWith: ball.rolling ? undefined : latest.current,
+          rolling: active.ball.rolling,
+          landedWith: active.ball.rolling ? undefined : latest.current,
         };
-        show(visible);
+        show(active.visible);
       }
-      if (ball.rolling) handle = requestAnimationFrame(tick);
+      if (active.ball.rolling) {
+        handle = requestAnimationFrame(tick);
+      } else {
+        flight.current = null;
+      }
     }
     return () => cancelAnimationFrame(handle);
-  }, [serial, h, scale, ready, track]);
+  }, [serial, h, scale, ready, paused, track]);
 
   // Hold the final position until the next adjustment. Then one launch vector
   // places both the marble and its guide, without touching the shot counter.
@@ -243,16 +284,18 @@ function Table({
   controls,
   serial,
   fire,
+  paused,
 }: {
   t: Theme;
   controls: Settings;
   serial: number;
   fire: () => void;
+  paused?: boolean;
 }) {
   const { width, height, onLayout, ready } = useSurface();
   const scale = width / 100;
   const h = height / scale;
-  const { track, hits, lit, rolling, aim } = useMarbles(controls, serial, scale, h, ready);
+  const { track, hits, lit, rolling, aim } = useMarbles(controls, serial, scale, h, ready, paused);
   return (
     <Pressable
       accessibilityRole="button"
@@ -570,17 +613,19 @@ function Throttle({
   );
 }
 
-export function Fidget({ theme: t, width, height }: ToyProps) {
+export function Fidget({ theme: t, width, height, paused }: ToyProps) {
   const [settings, update] = useState<Settings>(defaults);
   const [serial, next] = useState(0);
-  const fire = () => next((n) => n + 1);
+  const fire = () => {
+    if (!paused) next((n) => n + 1);
+  };
   const gap = 10,
     lane = (width - gap) / 2;
   const controls = Math.min(height * 0.39, lane * 1.35);
   const bar = Math.min(height * 0.2, width * 0.315);
   return (
     <View style={{ flex: 1, gap }}>
-      <Table t={t} controls={settings} serial={serial} fire={fire} />
+      <Table t={t} controls={settings} serial={serial} fire={fire} paused={paused} />
       <View style={[row, { gap }]}>
         {levers.map(([key, label], i) => (
           <Lever

@@ -2,7 +2,7 @@
  * Unified sudden-popup overlay for ad / update / permission interruptions.
  */
 
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 export type PopupKind = 'ad' | 'update' | 'permission';
@@ -63,6 +63,8 @@ export function PopupOverlay({
   onVisibilityChange,
 }: PopupOverlayProps): React.JSX.Element | null {
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+  const dismissedRef = useRef<Set<string>>(dismissedIds);
+  dismissedRef.current = dismissedIds;
   const [activePopup, setActivePopup] = useState<PopupRule | null>(null);
   const visible = activePopup !== null;
 
@@ -73,7 +75,9 @@ export function PopupOverlay({
   }, [visible, onVisibilityChange]);
 
   useEffect(() => {
-    setDismissedIds(new Set());
+    const empty = new Set<string>();
+    dismissedRef.current = empty;
+    setDismissedIds(empty);
     if (forcedPopupId) {
       const forced = rules.find((r) => r.id === forcedPopupId) ?? rules[0] ?? null;
       setActivePopup(forced);
@@ -98,10 +102,13 @@ export function PopupOverlay({
       if (rule.trigger.type !== 'delay') {
         continue;
       }
-      if ((rule.once !== false) && dismissedIds.has(rule.id)) {
+      if ((rule.once !== false) && dismissedRef.current.has(rule.id)) {
         continue;
       }
       const timer = setTimeout(() => {
+        if ((rule.once !== false) && dismissedRef.current.has(rule.id)) {
+          return;
+        }
         setActivePopup((current) => current ?? rule);
       }, Math.max(0, rule.trigger.afterMs));
       timers.push(timer);
@@ -109,7 +116,7 @@ export function PopupOverlay({
     return () => {
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [rules, resetNonce, dismissedIds]);
+  }, [rules, resetNonce]);
 
   if (!activePopup) {
     return null;
@@ -119,11 +126,10 @@ export function PopupOverlay({
 
   const handleDismiss = () => {
     const id = activePopup.id;
-    setDismissedIds((prev) => {
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
+    const next = new Set(dismissedRef.current);
+    next.add(id);
+    dismissedRef.current = next;
+    setDismissedIds(next);
     setActivePopup(null);
     onDismiss?.(id);
   };

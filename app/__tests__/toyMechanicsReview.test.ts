@@ -192,4 +192,37 @@ describe('pinball controls', () => {
     onResponderMove(touch(c, 0));
     expect(dial().props.angle).toBeCloseTo(defaults.angle + (14 * Math.PI) / 2);
   });
+
+  it('pauses the marble physics loop mid-flight and resumes from the frozen state', () => {
+    let paused = false;
+    const toy = mount(() => Fidget({ ...props, paused }));
+    const tableNode = () => nodes(toy.render()).find((n) => n.props.controls)!;
+    const table = mount(() => renderChild(tableNode()));
+    nodes(table.render())
+      .find((n) => n.props.onLayout)!
+      .props.onLayout(layout(300, 180));
+    const marbles = () => nodes(table.render()).find((n) => n.props.track)!.props;
+
+    table.render().props.onPress();
+    table.render();
+    expect(marbles().rolling).toBe(true);
+    jest.advanceTimersByTime(144);
+    const frozenX = marbles().track[0].x.__getValue();
+    expect(frozenX).toBeGreaterThan(9 * 3);
+
+    paused = true;
+    table.render();
+    expect(jest.getTimerCount()).toBe(0);
+    jest.advanceTimersByTime(5000);
+    expect(marbles().rolling).toBe(true);
+    expect(marbles().track[0].x.__getValue()).toBe(frozenX);
+
+    paused = false;
+    table.render();
+    jest.advanceTimersByTime(9500);
+    expect(marbles().rolling).toBe(false);
+    table.unmount();
+    toy.unmount();
+    expect(jest.getTimerCount()).toBe(0);
+  });
 });
